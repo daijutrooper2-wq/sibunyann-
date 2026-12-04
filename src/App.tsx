@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Smartphone } from 'lucide-react';
 import { BattleScreen } from './components/BattleScreen';
 import {
+  BattleModeSelectView,
   DeckView,
   GachaView,
   GamatotoView,
@@ -15,9 +16,18 @@ import {
   TicketsView,
 } from './components/GameScreens';
 import { HomeScreen } from './components/HomeScreen';
+import { OnlineBattleScreen } from './components/OnlineBattleScreen';
+import { OnlineLobbyScreen } from './components/OnlineLobbyScreen';
 import { TitleScreen } from './components/TitleScreen';
 import { CAT_UNITS, INITIAL_SAVE_STATE, MISSIONS, STAGES } from './data/gameData';
-import { GameSaveState, ScreenView, ShopItem, StageData } from './types/game';
+import {
+  BattleMode,
+  GameSaveState,
+  OnlineRoomData,
+  ScreenView,
+  ShopItem,
+  StageData,
+} from './types/game';
 import { sound } from './utils/sound';
 
 const STORAGE_KEY = 'shibunyan_wars_save_v1';
@@ -36,8 +46,13 @@ export default function App() {
   });
 
   const [screen, setScreen] = useState<ScreenView>('HOME');
+  const [battleMode, setBattleMode] = useState<BattleMode>('OFFLINE');
   const [selectedStageId, setSelectedStageId] = useState<string>(STAGES[0].id);
   const [activeBattleStage, setActiveBattleStage] = useState<StageData>(STAGES[0]);
+  const [activeOnlineMatch, setActiveOnlineMatch] = useState<{
+    room: OnlineRoomData;
+    role: 'host' | 'guest';
+  } | null>(null);
   const [isPortraitMobile, setIsPortraitMobile] = useState(false);
   const [ignoreOrientationGuard, setIgnoreOrientationGuard] = useState(false);
 
@@ -72,6 +87,7 @@ export default function App() {
   const handleNavigate = (nextScreen: ScreenView, stageId?: string) => {
     if (stageId) {
       setSelectedStageId(stageId);
+      setBattleMode('OFFLINE');
     }
     if (nextScreen === 'BATTLE' && stageId) {
       const st = STAGES.find((s) => s.id === stageId) ?? STAGES[0];
@@ -311,15 +327,81 @@ export default function App() {
     switch (screen) {
       case 'TITLE':
         return <TitleScreen onStart={() => setScreen('HOME')} />;
+      case 'BATTLE_MODE':
+        return (
+          <BattleModeSelectView
+            save={save}
+            mode={battleMode}
+            onSelectMode={setBattleMode}
+            onProceedOffline={() => {
+              setBattleMode('OFFLINE');
+              setScreen('STAGE_SELECT');
+            }}
+            onProceedOnline={() => {
+              setBattleMode('ONLINE');
+              setScreen('ONLINE_LOBBY');
+            }}
+            onBack={() => setScreen('HOME')}
+          />
+        );
       case 'STAGE_SELECT':
         return (
           <StageSelectView
             save={save}
+            mode={battleMode}
+            onChangeMode={(nextMode) => {
+              setBattleMode(nextMode);
+              if (nextMode === 'ONLINE') {
+                setScreen('ONLINE_LOBBY');
+              }
+            }}
             initialStageId={selectedStageId}
             onStartBattle={handleStartBattle}
             onToggleBoost={handleToggleBoost}
-            onBack={() => setScreen('HOME')}
+            onBack={() => setScreen('BATTLE_MODE')}
           />
+        );
+      case 'ONLINE_LOBBY':
+        return (
+          <OnlineLobbyScreen
+            save={save}
+            userRank={userRank}
+            mode={battleMode}
+            onChangeMode={(nextMode) => {
+              setBattleMode(nextMode);
+              if (nextMode === 'OFFLINE') {
+                setScreen('STAGE_SELECT');
+              }
+            }}
+            onEnterBattle={(room, role) => {
+              setActiveOnlineMatch({ room, role });
+              setScreen('ONLINE_BATTLE');
+            }}
+            onBack={() => setScreen('BATTLE_MODE')}
+          />
+        );
+      case 'ONLINE_BATTLE':
+        return activeOnlineMatch ? (
+          <OnlineBattleScreen
+            room={activeOnlineMatch.room}
+            myRole={activeOnlineMatch.role}
+            save={save}
+            onFinish={(res) => {
+              setSave((prev) => ({
+                ...prev,
+                xp: prev.xp + res.xpEarned,
+                catFood: prev.catFood + res.catFoodEarned,
+                stats: {
+                  ...prev.stats,
+                  battlesCleared: prev.stats.battlesCleared + (res.won ? 1 : 0),
+                },
+              }));
+              setActiveOnlineMatch(null);
+              setScreen('ONLINE_LOBBY');
+            }}
+          />
+        ) : (
+          <HomeScreen save={save} userRank={userRank} onNavigate={handleNavigate} />
         );
       case 'BATTLE':
         return (

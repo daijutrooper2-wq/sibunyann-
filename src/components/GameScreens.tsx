@@ -4,24 +4,28 @@ import {
   Compass,
   Crown,
   Gift,
+  Globe,
   RotateCcw,
   ShoppingBag,
   Sparkles,
+  Swords,
   Ticket,
   Undo2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { CAT_UNITS, MISSIONS, SHOP_ITEMS, STAGES } from '../data/gameData';
-import { GameSaveState, ScreenView, ShopItem, StageData } from '../types/game';
+import { BattleMode, GameSaveState, ScreenView, ShopItem, StageData } from '../types/game';
 import { sound } from '../utils/sound';
-import { CatSprite } from './CatSprite';
+import { CatSprite, EnemySprite } from './CatSprite';
+import { LandscapeStage } from './LandscapeStage';
 
 interface SubScreenShellProps {
   titleJa: string;
   titleEn: string;
   save: GameSaveState;
   onBack: () => void;
+  headerRightExtra?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -30,22 +34,26 @@ const SubScreenShell: React.FC<SubScreenShellProps> = ({
   titleEn,
   save,
   onBack,
+  headerRightExtra,
   children,
 }) => (
-  <div className="w-full h-[100dvh] bg-[#EFF3F6] text-[#111827] flex flex-col justify-between px-4 py-2.5 sm:px-6 sm:py-4 overflow-hidden">
+  <LandscapeStage>
     {/* Header */}
-    <header className="flex items-center justify-between gap-3 shrink-0 pb-2 border-b-2 border-[#CBD5E1]">
-      <div className="shibu-box rounded-xl px-3.5 py-1.5 flex items-center gap-2">
-        <span className="text-sm sm:text-base font-extrabold">{titleJa}</span>
-        <span className="text-[11px] sm:text-xs font-semibold text-[#475569]">/ {titleEn}</span>
+    <header className="relative z-10 flex items-center justify-between gap-3 shrink-0 pb-2.5 border-b-2 border-[#CBD5E1]">
+      <div className="flex items-center gap-2.5">
+        <div className="shibu-box rounded-xl px-4 py-1.5 flex items-center gap-2">
+          <span className="text-base font-extrabold">{titleJa}</span>
+          <span className="text-xs font-semibold text-[#475569]">/ {titleEn}</span>
+        </div>
+        {headerRightExtra}
       </div>
 
-      <div className="flex items-center gap-2">
-        <div className="shibu-box rounded-xl px-3 py-1 flex items-center gap-1.5 text-xs sm:text-sm">
+      <div className="flex items-center gap-2.5">
+        <div className="shibu-box rounded-xl px-3.5 py-1.5 flex items-center gap-1.5 text-sm">
           <span className="font-bold text-[#475569]">XP:</span>
           <span className="font-num font-bold">{save.xp.toLocaleString()}</span>
         </div>
-        <div className="shibu-box rounded-xl px-3 py-1 flex items-center gap-1.5 text-xs sm:text-sm">
+        <div className="shibu-box rounded-xl px-3.5 py-1.5 flex items-center gap-1.5 text-sm">
           <span className="font-bold text-[#475569]">ネコカン:</span>
           <span className="font-num font-bold">{save.catFood.toLocaleString()}</span>
         </div>
@@ -53,10 +61,10 @@ const SubScreenShell: React.FC<SubScreenShellProps> = ({
     </header>
 
     {/* Body */}
-    <main className="flex-1 min-h-0 overflow-y-auto py-2.5 sm:py-3 pr-1">{children}</main>
+    <main className="relative z-10 flex-1 min-h-0 overflow-y-auto py-3 pr-1">{children}</main>
 
     {/* Footer Back */}
-    <footer className="flex items-center justify-between pt-2 border-t-2 border-[#CBD5E1] shrink-0">
+    <footer className="relative z-10 flex items-center justify-between pt-2.5 border-t-2 border-[#CBD5E1] shrink-0">
       <button
         type="button"
         onClick={() => {
@@ -65,33 +73,226 @@ const SubScreenShell: React.FC<SubScreenShellProps> = ({
         }}
         className="flex items-center gap-2 cursor-pointer py-1 pr-3 rounded-xl hover:bg-white/60 transition-colors"
       >
-        <span className="shibu-btn w-8 h-8 rounded-full flex items-center justify-center">
-          <Undo2 className="w-4 h-4 text-[#3E4856]" />
+        <span className="shibu-btn w-9 h-9 rounded-full flex items-center justify-center">
+          <Undo2 className="w-4.5 h-4.5 text-[#3E4856]" />
         </span>
-        <span className="text-xs sm:text-sm font-bold">
+        <span className="text-sm font-bold">
           戻る <span className="font-semibold text-[#475569]">/ BACK [←]</span>
         </span>
       </button>
     </footer>
+  </LandscapeStage>
+);
+
+const ModeTogglePill: React.FC<{
+  mode: BattleMode;
+  onChange: (mode: BattleMode) => void;
+}> = ({ mode, onChange }) => (
+  <div className="flex items-center gap-1 p-1 rounded-xl bg-[#DCE4EC] border-2 border-[#3E4856]">
+    <button
+      type="button"
+      onClick={() => {
+        sound.playClick();
+        onChange('OFFLINE');
+      }}
+      className={`px-3 py-1 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
+        mode === 'OFFLINE'
+          ? 'bg-[#FCE09B] text-[#0F172A] shadow-xs'
+          : 'text-[#475569] hover:text-[#0F172A]'
+      }`}
+    >
+      オフライン
+    </button>
+    <button
+      type="button"
+      onClick={() => {
+        sound.playClick();
+        onChange('ONLINE');
+      }}
+      className={`px-3 py-1 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
+        mode === 'ONLINE'
+          ? 'bg-[#38BDF8] text-[#0F172A] shadow-xs'
+          : 'text-[#475569] hover:text-[#0F172A]'
+      }`}
+    >
+      オンライン
+    </button>
   </div>
 );
+
+/* 0. BATTLE MODE SELECT (ONLINE / OFFLINE) */
+export const BattleModeSelectView: React.FC<{
+  save: GameSaveState;
+  mode: BattleMode;
+  onSelectMode: (mode: BattleMode) => void;
+  onProceedOffline: () => void;
+  onProceedOnline: () => void;
+  onBack: () => void;
+}> = ({ save, mode, onSelectMode, onProceedOffline, onProceedOnline, onBack }) => {
+  return (
+    <SubScreenShell
+      titleJa="戦闘モード選択"
+      titleEn="BATTLE MODE"
+      save={save}
+      onBack={onBack}
+      headerRightExtra={<ModeTogglePill mode={mode} onChange={onSelectMode} />}
+    >
+      <div className="h-full flex flex-col justify-between gap-4">
+        <div className="grid grid-cols-2 gap-5 flex-1 min-h-0">
+          {/* Offline Mode Button */}
+          <button
+            type="button"
+            onClick={() => {
+              sound.playClick();
+              onSelectMode('OFFLINE');
+            }}
+            className={`rounded-2xl border-2 border-[#3E4856] p-5 flex flex-col items-center justify-center text-center cursor-pointer transition-all ${
+              mode === 'OFFLINE'
+                ? 'bg-gradient-to-b from-[#FDE3A7] to-[#F7C973] shadow-[0_4px_0_#C49D52]'
+                : 'bg-[#E7EDF2] hover:bg-[#DCE5EC] shadow-[0_2px_0_#BAC4CF]'
+            }`}
+          >
+            <div className="w-14 h-14 rounded-2xl bg-white/90 border-2 border-[#3E4856] flex items-center justify-center mb-3">
+              <Swords className="w-7 h-7 text-[#0F172A]" />
+            </div>
+            <div className="text-2xl font-extrabold text-[#0F172A] tracking-wide">
+              オフライン
+            </div>
+            <div className="text-xs font-bold tracking-widest text-[#334155] mt-0.5 mb-2">
+              OFFLINE MODE
+            </div>
+            <p className="text-xs font-semibold text-[#334155] max-w-xs leading-relaxed">
+              日本全国のステージを攻略して経験値やネコカンを集めるソロ戦闘モード
+            </p>
+          </button>
+
+          {/* Online Mode Button */}
+          <button
+            type="button"
+            onClick={() => {
+              sound.playClick();
+              onSelectMode('ONLINE');
+            }}
+            className={`rounded-2xl border-2 border-[#3E4856] p-5 flex flex-col items-center justify-center text-center cursor-pointer transition-all ${
+              mode === 'ONLINE'
+                ? 'bg-[#BAE6FD] shadow-[0_4px_0_#38BDF8]'
+                : 'bg-[#E7EDF2] hover:bg-[#DCE5EC] shadow-[0_2px_0_#BAC4CF]'
+            }`}
+          >
+            <div className="w-14 h-14 rounded-2xl bg-white/90 border-2 border-[#3E4856] flex items-center justify-center mb-3">
+              <Globe className="w-7 h-7 text-[#0284C7]" />
+            </div>
+            <div className="text-2xl font-extrabold text-[#0F172A] tracking-wide">
+              オンライン
+            </div>
+            <div className="text-xs font-bold tracking-widest text-[#334155] mt-0.5 mb-2">
+              ONLINE MODE
+            </div>
+            <p className="text-xs font-semibold text-[#334155] max-w-xs leading-relaxed">
+              4桁コードでルーム作成・参加して全国のプレイヤーとリアルタイム対戦！
+            </p>
+          </button>
+        </div>
+
+        {/* Bottom Mode Action Bar */}
+        <div className="bg-white border-2 border-[#3E4856] rounded-2xl px-5 py-3 flex items-center justify-between gap-4 shrink-0">
+          {mode === 'OFFLINE' ? (
+            <>
+              <div>
+                <div className="text-sm font-extrabold text-[#0F172A]">
+                  選択中：オフラインモード
+                </div>
+                <div className="text-xs text-[#475569]">
+                  通常ステージ選択へ進み、出陣するステージを選んでください。
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playDeploy();
+                  onProceedOffline();
+                }}
+                className="shibu-cta rounded-xl px-7 py-2.5 text-sm font-extrabold cursor-pointer shrink-0"
+              >
+                ステージ選択へ進む / STAGE SELECT
+              </button>
+            </>
+          ) : (
+            <>
+              <div>
+                <div className="text-sm font-extrabold text-[#0369A1]">
+                  選択中：オンライン対戦モード
+                </div>
+                <div className="text-xs text-[#475569]">
+                  ルーム作成（育成反映 / レベル統一）または4桁コードでルームに参加できます。
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playDeploy();
+                  onProceedOnline();
+                }}
+                className="rounded-xl px-7 py-2.5 border-2 border-[#3E4856] bg-[#38BDF8] text-[#0F172A] shadow-[0_3px_0_#0284C7] hover:brightness-105 text-sm font-extrabold cursor-pointer shrink-0"
+              >
+                オンラインロビーへ進む / ONLINE LOBBY
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </SubScreenShell>
+  );
+};
 
 /* 1. STAGE SELECT */
 export const StageSelectView: React.FC<{
   save: GameSaveState;
+  mode: BattleMode;
+  onChangeMode: (mode: BattleMode) => void;
   initialStageId?: string;
   onStartBattle: (stage: StageData) => void;
   onToggleBoost: (key: 'speedUp' | 'richCat') => void;
   onBack: () => void;
-}> = ({ save, initialStageId, onStartBattle, onToggleBoost, onBack }) => {
+}> = ({ save, mode, onChangeMode, initialStageId, onStartBattle, onToggleBoost, onBack }) => {
   const [selectedId, setSelectedId] = useState(initialStageId ?? STAGES[0].id);
   const selectedStage = STAGES.find((s) => s.id === selectedId) ?? STAGES[0];
+  const uniqueEnemyIds = Array.from(new Set(selectedStage.waves.map((w) => w.enemyId)));
 
   return (
-    <SubScreenShell titleJa="出撃ステージ選択" titleEn="STAGE SELECT" save={save} onBack={onBack}>
-      <div className="grid grid-cols-12 gap-3 h-full">
-        {/* Stage List */}
-        <div className="col-span-5 flex flex-col gap-2">
+    <SubScreenShell
+      titleJa="出撃ステージ選択"
+      titleEn="STAGE SELECT"
+      save={save}
+      onBack={onBack}
+      headerRightExtra={<ModeTogglePill mode={mode} onChange={onChangeMode} />}
+    >
+      {mode === 'ONLINE' ? (
+        <div className="h-full bg-[#E7EDF2] border-2 border-[#3E4856] rounded-2xl p-6 flex flex-col items-center justify-center text-center">
+          <div className="w-14 h-14 rounded-2xl bg-[#BAE6FD] border-2 border-[#3E4856] flex items-center justify-center mb-3">
+            <Globe className="w-7 h-7 text-[#0284C7]" />
+          </div>
+          <h2 className="text-xl font-extrabold text-[#0F172A] mb-1">
+            オンライン対戦モード（準備中）
+          </h2>
+          <p className="text-xs text-[#475569] max-w-md mb-5">
+            オンラインマッチング・ランキング機能は現在準備中です。上のスイッチまたは下のボタンからオフラインモードに切り替えて通常ステージに出陣できます。
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              sound.playClick();
+              onChangeMode('OFFLINE');
+            }}
+            className="shibu-cta rounded-xl px-6 py-2.5 text-sm font-extrabold cursor-pointer"
+          >
+            オフラインモードに切り替える
+          </button>
+        </div>
+      ) : (
+      <div className="grid grid-cols-12 gap-4 h-full min-h-0">
+        {/* Left: Scrollable Stage List */}
+        <div className="col-span-5 flex flex-col gap-2.5 min-h-0 overflow-y-auto pr-1">
           {STAGES.map((st) => {
             const active = st.id === selectedStage.id;
             const cleared = save.clearedStageIds.includes(st.id);
@@ -103,22 +304,29 @@ export const StageSelectView: React.FC<{
                   sound.playClick();
                   setSelectedId(st.id);
                 }}
-                className={`rounded-xl border-2 border-[#3E4856] px-3 py-2 text-left cursor-pointer transition-all flex items-center justify-between ${
+                className={`rounded-xl border-2 border-[#3E4856] px-3.5 py-2.5 text-left cursor-pointer transition-all flex items-center justify-between shrink-0 ${
                   active
                     ? 'bg-[#FCE09B] shadow-[0_2px_0_#C49D52]'
                     : 'bg-[#E7EDF2] hover:bg-[#DCE5EC]'
                 }`}
               >
                 <div className="min-w-0">
-                  <div className="text-xs sm:text-sm font-extrabold text-[#0F172A] truncate">
-                    {st.title}
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-extrabold text-[#0F172A] truncate">
+                      {st.title}
+                    </span>
+                    {st.isZombieOutbreak && (
+                      <span className="text-[10px] font-extrabold text-[#6D28D9] shrink-0">
+                        ゾンビ襲来
+                      </span>
+                    )}
                   </div>
-                  <div className="text-[10px] font-semibold text-[#475569]">
+                  <div className="text-[11px] font-semibold text-[#475569] mt-0.5">
                     {st.prefecture} · {st.difficulty}
                   </div>
                 </div>
                 {cleared && (
-                  <span className="text-[10px] font-extrabold text-[#15803D] shrink-0 ml-2">
+                  <span className="text-[11px] font-extrabold text-[#15803D] shrink-0 ml-2">
                     CLEAR
                   </span>
                 )}
@@ -127,75 +335,104 @@ export const StageSelectView: React.FC<{
           })}
         </div>
 
-        {/* Stage Detail & Launch */}
-        <div className="col-span-7 bg-[#E7EDF2] border-2 border-[#3E4856] rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-1">
-              <span className="text-[11px] font-bold text-[#475569] tracking-wider">
-                {selectedStage.englishTitle}
-              </span>
-              {selectedStage.isZombieOutbreak && (
-                <span className="text-[11px] font-extrabold text-[#6D28D9]">
-                  ゾンビ襲来イベント中
-                </span>
-              )}
-            </div>
-            <h2 className="text-lg sm:text-xl font-extrabold text-[#0F172A] mb-1">
-              {selectedStage.title}
-            </h2>
-            <p className="text-xs text-[#334155] leading-relaxed mb-3">
-              {selectedStage.subtitle}
-            </p>
+        {/* Right: Stage Detail & Launch */}
+        <div className="col-span-7 bg-[#E7EDF2] border-2 border-[#3E4856] rounded-2xl p-4 flex flex-col justify-between min-h-0 shadow-[0_2px_0_#BAC4CF]">
+          <div className="flex flex-col gap-2.5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 mb-0.5">
+                  <span className="text-[11px] font-bold text-[#475569] tracking-wider">
+                    {selectedStage.englishTitle}
+                  </span>
+                  {selectedStage.isZombieOutbreak && (
+                    <span className="text-[11px] font-extrabold text-[#6D28D9]">
+                      · ゾンビ襲来イベント中
+                    </span>
+                  )}
+                </div>
+                <h2 className="text-xl font-extrabold text-[#0F172A] leading-tight">
+                  {selectedStage.title}
+                </h2>
+                <p className="text-xs text-[#334155] leading-snug mt-1">
+                  {selectedStage.subtitle}
+                </p>
+              </div>
 
-            <div className="grid grid-cols-3 gap-2 bg-white/80 border border-[#CBD5E1] rounded-xl p-2.5 text-center mb-3">
+              {/* Appearing Enemies Preview */}
+              <div className="bg-white/80 border border-[#CBD5E1] rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 shrink-0">
+                {uniqueEnemyIds.slice(0, 3).map((eid) => (
+                  <EnemySprite key={eid} enemyId={eid} size={34} />
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5 bg-white/85 border border-[#CBD5E1] rounded-xl p-2.5 text-center">
               <div>
-                <div className="text-[10px] text-[#64748B] font-bold">敵城体力</div>
-                <div className="font-num text-sm font-extrabold">{selectedStage.castleHp}</div>
+                <div className="text-[11px] text-[#64748B] font-bold">敵城体力</div>
+                <div className="font-num text-base font-extrabold text-[#0F172A]">
+                  {selectedStage.castleHp.toLocaleString()}
+                </div>
               </div>
               <div>
-                <div className="text-[10px] text-[#64748B] font-bold">クリアXP</div>
-                <div className="font-num text-sm font-extrabold">+{selectedStage.rewardXp}</div>
+                <div className="text-[11px] text-[#64748B] font-bold">クリアXP</div>
+                <div className="font-num text-base font-extrabold text-[#0F172A]">
+                  +{selectedStage.rewardXp}
+                </div>
               </div>
               <div>
-                <div className="text-[10px] text-[#64748B] font-bold">初回ネコカン</div>
-                <div className="font-num text-sm font-extrabold text-[#B45309]">
+                <div className="text-[11px] text-[#64748B] font-bold">初回ネコカン</div>
+                <div className="font-num text-base font-extrabold text-[#B45309]">
                   +{selectedStage.rewardCatFood}
                 </div>
               </div>
             </div>
 
-            {/* Pre-battle Boosts */}
-            <div className="flex items-center gap-2 mb-3">
-              <button
-                type="button"
-                onClick={() => {
-                  sound.playClick();
-                  onToggleBoost('speedUp');
-                }}
-                disabled={save.items.speedUp <= 0 && !save.activeBoosts.speedUp}
-                className={`rounded-lg px-2.5 py-1 border-2 border-[#3E4856] text-[11px] font-bold cursor-pointer ${
-                  save.activeBoosts.speedUp
-                    ? 'bg-[#38BDF8] text-[#0F172A]'
-                    : 'bg-white text-[#475569] disabled:opacity-50'
-                }`}
-              >
-                スピードアップ ({save.items.speedUp})
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  sound.playClick();
-                  onToggleBoost('richCat');
-                }}
-                disabled={save.items.richCat <= 0 && !save.activeBoosts.richCat}
-                className={`rounded-lg px-2.5 py-1 border-2 border-[#3E4856] text-[11px] font-bold cursor-pointer ${
-                  save.activeBoosts.richCat
-                    ? 'bg-[#F8C973] text-[#0F172A]'
-                    : 'bg-white text-[#475569] disabled:opacity-50'
-                }`}
-              >
-                ネコボン ({save.items.richCat})
-              </button>
+            {/* Active Deck & Pre-battle Boosts Row */}
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-bold text-[#475569] mr-0.5">編成:</span>
+                {save.deckIds.map((catId) => (
+                  <div
+                    key={catId}
+                    className="w-8 h-8 rounded-lg bg-white border border-[#94A3B8] flex items-center justify-center"
+                  >
+                    <CatSprite catId={catId} size={26} />
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    onToggleBoost('speedUp');
+                  }}
+                  disabled={save.items.speedUp <= 0 && !save.activeBoosts.speedUp}
+                  className={`rounded-lg px-3 py-1.5 border-2 border-[#3E4856] text-xs font-bold cursor-pointer transition-colors ${
+                    save.activeBoosts.speedUp
+                      ? 'bg-[#38BDF8] text-[#0F172A]'
+                      : 'bg-white text-[#475569] disabled:opacity-50'
+                  }`}
+                >
+                  スピードアップ ({save.items.speedUp})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    onToggleBoost('richCat');
+                  }}
+                  disabled={save.items.richCat <= 0 && !save.activeBoosts.richCat}
+                  className={`rounded-lg px-3 py-1.5 border-2 border-[#3E4856] text-xs font-bold cursor-pointer transition-colors ${
+                    save.activeBoosts.richCat
+                      ? 'bg-[#F8C973] text-[#0F172A]'
+                      : 'bg-white text-[#475569] disabled:opacity-50'
+                  }`}
+                >
+                  ネコボン ({save.items.richCat})
+                </button>
+              </div>
             </div>
           </div>
 
@@ -205,12 +442,13 @@ export const StageSelectView: React.FC<{
               sound.playDeploy();
               onStartBattle(selectedStage);
             }}
-            className="shibu-cta w-full rounded-xl py-2.5 font-extrabold text-sm sm:text-base cursor-pointer"
+            className="shibu-cta w-full rounded-xl py-3 font-extrabold text-base tracking-wide cursor-pointer"
           >
             出陣する！ / START BATTLE
           </button>
         </div>
       </div>
+      )}
     </SubScreenShell>
   );
 };

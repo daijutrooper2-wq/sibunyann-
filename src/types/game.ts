@@ -1,7 +1,47 @@
+export type BattleMode = 'OFFLINE' | 'ONLINE';
+
+export type OnlineRule = 'UPGRADED' | 'FAIR';
+export type RoomStatus = 'WAITING' | 'BATTLE' | 'FINISHED' | 'CLOSED';
+
+export interface RoomPlayer {
+  id: string;
+  name: string;
+  userRank: number;
+  deckIds: string[];
+  catLevels: Record<string, number>;
+  ready: boolean;
+  connected: boolean;
+}
+
+export interface OnlineSpawnEvent {
+  sender: 'host' | 'guest';
+  catId: string;
+  ts: number;
+}
+
+export interface OnlineCannonEvent {
+  sender: 'host' | 'guest';
+  ts: number;
+}
+
+export interface OnlineRoomData {
+  roomId: string;
+  rule: OnlineRule;
+  status: RoomStatus;
+  createdAt: number;
+  updatedAt: number;
+  host: RoomPlayer;
+  guest?: RoomPlayer | null;
+  winner?: 'host' | 'guest' | null;
+}
+
 export type ScreenView =
   | 'HOME'
   | 'TITLE'
+  | 'BATTLE_MODE'
   | 'STAGE_SELECT'
+  | 'ONLINE_LOBBY'
+  | 'ONLINE_BATTLE'
   | 'BATTLE'
   | 'POWER_UP'
   | 'DECK'
