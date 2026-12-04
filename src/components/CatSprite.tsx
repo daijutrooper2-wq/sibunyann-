@@ -1,0 +1,269 @@
+import React from 'react';
+
+interface CatSpriteProps {
+  catId: string;
+  size?: number;
+  className?: string;
+  isAttacking?: boolean;
+}
+
+export const CatSprite: React.FC<CatSpriteProps> = ({
+  catId,
+  size = 64,
+  className = '',
+  isAttacking = false,
+}) => {
+  const stroke = '#2D3748';
+
+  const renderAccessory = () => {
+    switch (catId) {
+      case 'tank_shibunyan':
+        return (
+          <g>
+            {/* Tall rectangular tank body */}
+            <rect x="20" y="18" width="44" height="50" rx="14" fill="#FFFFFF" stroke={stroke} strokeWidth="3.5" />
+            <polygon points="24,22 20,8 34,18" fill="#FFFFFF" stroke={stroke} strokeWidth="3.2" strokeLinejoin="round" />
+            <polygon points="60,22 64,8 50,18" fill="#FFFFFF" stroke={stroke} strokeWidth="3.2" strokeLinejoin="round" />
+            {/* Cool sunglasses */}
+            <rect x="27" y="30" width="13" height="7" rx="2" fill="#1E293B" />
+            <rect x="44" y="30" width="13" height="7" rx="2" fill="#1E293B" />
+            <line x1="40" y1="33" x2="44" y2="33" stroke="#1E293B" strokeWidth="2.5" />
+            {/* Whiskers & mouth */}
+            <path d="M38 43 Q42 46 46 43" fill="none" stroke={stroke} strokeWidth="2.2" strokeLinecap="round" />
+            {/* Coffee mug */}
+            <rect x="54" y="45" width="14" height="14" rx="2" fill="#F59E0B" stroke={stroke} strokeWidth="2.2" />
+            <path d="M68 48 C73 48, 73 56, 68 56" fill="none" stroke={stroke} strokeWidth="2.2" />
+            <path d="M58 41 Q60 37 58 34" fill="none" stroke="#94A3B8" strokeWidth="1.8" strokeLinecap="round" />
+          </g>
+        );
+      case 'banchou_nyan':
+        return (
+          <g>
+            {/* Round cat body */}
+            <circle cx="42" cy="44" r="24" fill="#FFFFFF" stroke={stroke} strokeWidth="3.5" />
+            <polygon points="23,28 19,11 35,21" fill="#FFFFFF" stroke={stroke} strokeWidth="3.2" strokeLinejoin="round" />
+            <polygon points="61,28 65,11 49,21" fill="#FFFFFF" stroke={stroke} strokeWidth="3.2" strokeLinejoin="round" />
+            {/* Student cap */}
+            <path d="M24 26 Q42 16 60 26 L64 31 L20 31 Z" fill="#1E293B" stroke={stroke} strokeWidth="2.5" />
+            <rect x="38" y="21" width="8" height="4" rx="1" fill="#FBBF24" />
+            {/* Fierce eyes */}
+            <line x1="30" y1="38" x2="38" y2="41" stroke={stroke} strokeWidth="2.8" strokeLinecap="round" />
+            <line x1="54" y1="38" x2="46" y2="41" stroke={stroke} strokeWidth="2.8" strokeLinecap="round" />
+            <circle cx="34" cy="43" r="2.2" fill={stroke} />
+            <circle cx="50" cy="43" r="2.2" fill={stroke} />
+            <path d="M38 50 Q42 47 46 50" fill="none" stroke={stroke} strokeWidth="2.2" strokeLinecap="round" />
+            {/* Wooden sword */}
+            <path d="M62 24 L74 52" stroke="#92400E" strokeWidth="5" strokeLinecap="round" />
+          </g>
+        );
+      case 'hachiko_nyan':
+        return (
+          <g>
+            <ellipse cx="42" cy="46" rx="25" ry="21" fill="#FEF3C7" stroke={stroke} strokeWidth="3.5" />
+            <polygon points="22,30 18,12 34,24" fill="#F59E0B" stroke={stroke} strokeWidth="3" strokeLinejoin="round" />
+            <polygon points="62,30 66,12 50,24" fill="#F59E0B" stroke={stroke} strokeWidth="3" strokeLinejoin="round" />
+            <circle cx="34" cy="42" r="2.5" fill={stroke} />
+            <circle cx="50" cy="42" r="2.5" fill={stroke} />
+            {/* Red scarf */}
+            <path d="M22 57 Q42 64 62 57 L58 65 Q42 70 26 65 Z" fill="#EF4444" stroke={stroke} strokeWidth="2" />
+            <path d="M38 49 Q42 52 46 49" fill="none" stroke={stroke} strokeWidth="2.2" strokeLinecap="round" />
+          </g>
+        );
+      case 'bonsai_nyan':
+        return (
+          <g>
+            <circle cx="42" cy="46" r="23" fill="#FFFFFF" stroke={stroke} strokeWidth="3.5" />
+            <polygon points="24,30 20,14 35,23" fill="#FFFFFF" stroke={stroke} strokeWidth="3" strokeLinejoin="round" />
+            <polygon points="60,30 64,14 49,23" fill="#FFFFFF" stroke={stroke} strokeWidth="3" strokeLinejoin="round" />
+            {/* Bonsai pot & tree on head */}
+            <rect x="33" y="16" width="18" height="8" rx="1.5" fill="#78350F" stroke={stroke} strokeWidth="2" />
+            <circle cx="36" cy="11" r="6" fill="#15803D" stroke={stroke} strokeWidth="2" />
+            <circle cx="46" cy="10" r="7" fill="#16A34A" stroke={stroke} strokeWidth="2" />
+            {/* Calm Zen eyes */}
+            <path d="M31 44 Q35 41 38 44" fill="none" stroke={stroke} strokeWidth="2.4" strokeLinecap="round" />
+            <path d="M46 44 Q50 41 53 44" fill="none" stroke={stroke} strokeWidth="2.4" strokeLinecap="round" />
+            {/* Mustache */}
+            <path d="M33 52 Q38 49 42 52 Q46 49 51 52" fill="none" stroke={stroke} strokeWidth="2.4" strokeLinecap="round" />
+          </g>
+        );
+      case 'dj_nyan':
+        return (
+          <g>
+            <circle cx="42" cy="45" r="24" fill="#FFFFFF" stroke={stroke} strokeWidth="3.5" />
+            <polygon points="24,29 19,12 35,22" fill="#FFFFFF" stroke={stroke} strokeWidth="3" strokeLinejoin="round" />
+            <polygon points="60,29 65,12 49,22" fill="#FFFFFF" stroke={stroke} strokeWidth="3" strokeLinejoin="round" />
+            {/* Headphones */}
+            <path d="M18 44 C18 20, 66 20, 66 44" fill="none" stroke="#3B82F6" strokeWidth="4.5" />
+            <rect x="13" y="37" width="8" height="15" rx="3" fill="#1D4ED8" stroke={stroke} strokeWidth="2" />
+            <rect x="63" y="37" width="8" height="15" rx="3" fill="#1D4ED8" stroke={stroke} strokeWidth="2" />
+            {/* Visor shades */}
+            <rect x="27" y="38" width="30" height="8" rx="3" fill="#0F172A" />
+            <line x1="30" y1="42" x2="54" y2="42" stroke="#38BDF8" strokeWidth="2" />
+            <path d="M38 53 Q42 56 46 53" fill="none" stroke={stroke} strokeWidth="2.2" strokeLinecap="round" />
+          </g>
+        );
+      case 'master_nyan':
+        return (
+          <g>
+            <circle cx="42" cy="46" r="23" fill="#FFFFFF" stroke={stroke} strokeWidth="3.5" />
+            <polygon points="24,30 20,14 35,23" fill="#FFFFFF" stroke={stroke} strokeWidth="3" strokeLinejoin="round" />
+            <polygon points="60,30 64,14 49,23" fill="#FFFFFF" stroke={stroke} strokeWidth="3" strokeLinejoin="round" />
+            {/* Bowtie & Apron */}
+            <polygon points="36,61 42,64 36,67" fill="#7C2D12" stroke={stroke} strokeWidth="1.5" />
+            <polygon points="48,61 42,64 48,67" fill="#7C2D12" stroke={stroke} strokeWidth="1.5" />
+            {/* Monocle */}
+            <circle cx="50" cy="43" r="6" fill="rgba(253,224,71,0.25)" stroke="#D97706" strokeWidth="2.2" />
+            <circle cx="34" cy="43" r="2.3" fill={stroke} />
+            <circle cx="50" cy="43" r="2.3" fill={stroke} />
+            {/* Espresso kettle */}
+            <path d="M58 51 L72 47 L70 59 L58 58 Z" fill="#94A3B8" stroke={stroke} strokeWidth="2" />
+          </g>
+        );
+      case 'golden_shibunyan':
+        return (
+          <g>
+            <circle cx="42" cy="45" r="25" fill="#FDE047" stroke="#92400E" strokeWidth="3.5" />
+            <polygon points="22,28 17,9 35,20" fill="#FACC15" stroke="#92400E" strokeWidth="3.2" strokeLinejoin="round" />
+            <polygon points="62,28 67,9 49,20" fill="#FACC15" stroke="#92400E" strokeWidth="3.2" strokeLinejoin="round" />
+            {/* Koban forehead coin */}
+            <ellipse cx="42" cy="28" rx="6" ry="9" fill="#FEF08A" stroke="#92400E" strokeWidth="2" />
+            <line x1="39" y1="28" x2="45" y2="28" stroke="#92400E" strokeWidth="1.8" />
+            {/* Shades */}
+            <rect x="26" y="38" width="13" height="8" rx="2" fill="#1E293B" />
+            <rect x="45" y="38" width="13" height="8" rx="2" fill="#1E293B" />
+            <line x1="39" y1="41" x2="45" y2="41" stroke="#1E293B" strokeWidth="2.5" />
+            <path d="M36 53 Q42 58 48 53" fill="none" stroke="#92400E" strokeWidth="2.4" strokeLinecap="round" />
+          </g>
+        );
+      case 'shibunyan':
+      default:
+        return (
+          <g>
+            {/* Classic round Shibunyan with sunglasses & cool smirk */}
+            <circle cx="42" cy="45" r="24" fill="#FFFFFF" stroke={stroke} strokeWidth="3.5" />
+            <polygon points="23,29 18,10 35,22" fill="#FFFFFF" stroke={stroke} strokeWidth="3.2" strokeLinejoin="round" />
+            <polygon points="61,29 66,10 49,22" fill="#FFFFFF" stroke={stroke} strokeWidth="3.2" strokeLinejoin="round" />
+            {/* Sunglasses */}
+            <rect x="26" y="36" width="14" height="8" rx="2" fill="#1E293B" />
+            <rect x="44" y="36" width="14" height="8" rx="2" fill="#1E293B" />
+            <line x1="40" y1="39" x2="44" y2="39" stroke="#1E293B" strokeWidth="2.5" />
+            {/* Glint */}
+            <line x1="29" y1="38" x2="32" y2="42" stroke="#94A3B8" strokeWidth="1.5" strokeLinecap="round" />
+            <line x1="47" y1="38" x2="50" y2="42" stroke="#94A3B8" strokeWidth="1.5" strokeLinecap="round" />
+            {/* Smirk & Whiskers */}
+            <path d="M37 50 Q42 54 47 49" fill="none" stroke={stroke} strokeWidth="2.4" strokeLinecap="round" />
+            <line x1="16" y1="46" x2="23" y2="47" stroke={stroke} strokeWidth="2" strokeLinecap="round" />
+            <line x1="16" y1="52" x2="23" y2="51" stroke={stroke} strokeWidth="2" strokeLinecap="round" />
+            <line x1="68" y1="46" x2="61" y2="47" stroke={stroke} strokeWidth="2" strokeLinecap="round" />
+            <line x1="68" y1="52" x2="61" y2="51" stroke={stroke} strokeWidth="2" strokeLinecap="round" />
+          </g>
+        );
+    }
+  };
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 84 84"
+      className={`${className} ${isAttacking ? 'scale-110 -rotate-6' : ''} transition-transform duration-100`}
+      aria-hidden="true"
+    >
+      {/* Cute stubby legs */}
+      <line x1="30" y1="67" x2="28" y2="77" stroke={stroke} strokeWidth="3.5" strokeLinecap="round" />
+      <line x1="54" y1="67" x2="56" y2="77" stroke={stroke} strokeWidth="3.5" strokeLinecap="round" />
+      {renderAccessory()}
+    </svg>
+  );
+};
+
+interface EnemySpriteProps {
+  enemyId: string;
+  size?: number;
+  isAttacking?: boolean;
+}
+
+export const EnemySprite: React.FC<EnemySpriteProps> = ({
+  enemyId,
+  size = 64,
+  isAttacking = false,
+}) => {
+  const stroke = '#2D3748';
+
+  const renderBody = () => {
+    switch (enemyId) {
+      case 'zombie_wanko':
+        return (
+          <g>
+            <ellipse cx="42" cy="48" rx="23" ry="18" fill="#A78BFA" stroke="#312E81" strokeWidth="3.2" />
+            <path d="M52 33 Q62 24 60 40" fill="#8B5CF6" stroke="#312E81" strokeWidth="2.8" />
+            <circle cx="32" cy="44" r="3" fill="#FEF08A" />
+            <path d="M22 54 L36 54" stroke="#312E81" strokeWidth="2.8" strokeLinecap="round" />
+            <path d="M26 54 L28 59 M32 54 L34 59" stroke="#FFFFFF" strokeWidth="2" />
+          </g>
+        );
+      case 'zombie_kaba':
+        return (
+          <g>
+            <rect x="14" y="28" width="56" height="38" rx="14" fill="#7C3AED" stroke="#1E1B4B" strokeWidth="3.5" />
+            <circle cx="28" cy="40" r="3.5" fill="#FDE047" />
+            <rect x="16" y="48" width="20" height="12" rx="4" fill="#6D28D9" stroke="#1E1B4B" strokeWidth="2.5" />
+            <line x1="20" y1="54" x2="32" y2="54" stroke="#F8FAFC" strokeWidth="2.5" />
+          </g>
+        );
+      case 'red_buta':
+        return (
+          <g>
+            <ellipse cx="42" cy="47" rx="26" ry="20" fill="#FB7185" stroke="#881337" strokeWidth="3.5" />
+            <polygon points="52,29 60,18 62,32" fill="#FB7185" stroke="#881337" strokeWidth="2.5" />
+            <ellipse cx="22" cy="48" rx="7" ry="9" fill="#FDA4AF" stroke="#881337" strokeWidth="2.5" />
+            <circle cx="34" cy="40" r="2.8" fill="#1E293B" />
+          </g>
+        );
+      case 'snache':
+        return (
+          <g>
+            <path d="M18 58 Q36 28 52 54 T68 50" fill="none" stroke="#84CC16" strokeWidth="14" strokeLinecap="round" />
+            <path d="M18 58 Q36 28 52 54 T68 50" fill="none" stroke={stroke} strokeWidth="3" strokeLinecap="round" />
+            <circle cx="20" cy="54" r="2.5" fill={stroke} />
+          </g>
+        );
+      case 'bunbun_shibu':
+        return (
+          <g>
+            {/* Boss winged Bunbun */}
+            <path d="M46 30 L74 16 L66 44 Z" fill="#CBD5E1" stroke={stroke} strokeWidth="3" />
+            <circle cx="42" cy="45" r="26" fill="#F87171" stroke="#7F1D1D" strokeWidth="3.8" />
+            <line x1="26" y1="36" x2="38" y2="41" stroke="#1E293B" strokeWidth="3.5" strokeLinecap="round" />
+            <circle cx="32" cy="45" r="3.2" fill="#FEF08A" />
+            <path d="M22 56 Q34 50 48 58" fill="none" stroke="#1E293B" strokeWidth="3.2" strokeLinecap="round" />
+          </g>
+        );
+      case 'wanko':
+      default:
+        return (
+          <g>
+            <ellipse cx="42" cy="48" rx="22" ry="17" fill="#FFFFFF" stroke={stroke} strokeWidth="3.2" />
+            <path d="M52 33 Q62 24 59 40" fill="#E2E8F0" stroke={stroke} strokeWidth="2.8" />
+            <circle cx="31" cy="44" r="2.5" fill={stroke} />
+            <ellipse cx="22" cy="48" rx="3.2" ry="2.2" fill={stroke} />
+            <path d="M24 54 Q30 56 34 53" fill="none" stroke={stroke} strokeWidth="2.2" strokeLinecap="round" />
+          </g>
+        );
+    }
+  };
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 84 84"
+      className={`${isAttacking ? 'scale-110 rotate-6' : ''} transition-transform duration-100`}
+      aria-hidden="true"
+    >
+      <line x1="30" y1="64" x2="28" y2="76" stroke={stroke} strokeWidth="3.2" strokeLinecap="round" />
+      <line x1="54" y1="64" x2="56" y2="76" stroke={stroke} strokeWidth="3.2" strokeLinecap="round" />
+      {renderBody()}
+    </svg>
+  );
+};

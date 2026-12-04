@@ -1,0 +1,6 @@
+{
+  "name": "渋にゃん戦争",
+  "description": "スマホの横画面専用でプレイできるにゃんこ大戦争風のタワーディフェンスゲーム「渋にゃん戦争」",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
