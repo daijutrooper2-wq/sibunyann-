@@ -18,6 +18,7 @@ import {
 } from '../types/game';
 import { sound } from '../utils/sound';
 import { CatSprite } from './CatSprite';
+import { SlidableArena } from './SlidableArena';
 
 interface OnlineBattleScreenProps {
   room: OnlineRoomData;
@@ -467,7 +468,7 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
   return (
     <div className="w-full h-[100dvh] bg-[#E8EEF3] flex flex-col justify-between overflow-hidden select-none relative">
       {/* TOP HUD */}
-      <div className="z-20 flex items-center justify-between px-4 py-2 bg-[#EFF3F6]/95 border-b-2 border-[#3E4856] shrink-0">
+      <div className="z-20 flex items-center justify-between py-2 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] bg-[#EFF3F6]/95 border-b-2 border-[#3E4856] shrink-0">
         <div className="flex items-center gap-2.5">
           <button
             type="button"
@@ -497,9 +498,8 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
         </div>
       </div>
 
-      {/* ARENA (Unified Perspective: Self = Left, Opponent = Right) */}
-      <div className="relative flex-1 min-h-0 bg-gradient-to-b from-[#DBEAFE] via-[#EFF3F6] to-[#D6DFEA] overflow-hidden">
-        <div className="absolute bottom-0 left-0 right-0 h-[28%] bg-[#CBD5E1] border-t-2 border-[#3E4856]" />
+      {/* ARENA (Unified Perspective: Self = Left, Opponent = Right, Horizontally Slidable Only) */}
+      <SlidableArena gradientClassName="bg-gradient-to-b from-[#DBEAFE] via-[#EFF3F6] to-[#D6DFEA]">
 
         {/* My Castle (Left / 自陣) */}
         <div className="absolute bottom-[24%] left-[2.5%] flex flex-col items-center z-10 w-[78px]">
@@ -577,10 +577,10 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
             {ef.text}
           </div>
         ))}
-      </div>
+      </SlidableArena>
 
       {/* BOTTOM TACTICAL BAR */}
-      <div className="z-20 bg-[#DCE4EC] border-t-2 border-[#3E4856] px-3 py-2 flex items-center justify-between gap-2 shrink-0">
+      <div className="z-20 bg-[#DCE4EC] border-t-2 border-[#3E4856] py-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] flex items-center justify-between gap-2 shrink-0">
         <button
           type="button"
           onClick={handleUpgradeWorker}

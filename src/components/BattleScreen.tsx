@@ -4,6 +4,7 @@ import { CAT_UNITS, ENEMY_UNITS } from '../data/gameData';
 import { GameSaveState, StageData } from '../types/game';
 import { sound } from '../utils/sound';
 import { CatSprite, EnemySprite } from './CatSprite';
+import { SlidableArena } from './SlidableArena';
 
 interface BattleScreenProps {
   stage: StageData;
@@ -359,7 +360,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   return (
     <div className="w-full h-[100dvh] bg-[#E8EEF3] flex flex-col justify-between overflow-hidden select-none relative">
       {/* TOP HUD */}
-      <div className="z-20 flex items-center justify-between px-3 py-2 sm:px-5 sm:py-2.5 bg-[#EFF3F6]/90 border-b-2 border-[#3E4856] shrink-0">
+      <div className="z-20 flex items-center justify-between py-2 sm:py-2.5 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:px-5 bg-[#EFF3F6]/90 border-b-2 border-[#3E4856] shrink-0">
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -403,23 +404,23 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
         </div>
       </div>
 
-      {/* BATTLE ARENA */}
-      <div className="relative flex-1 min-h-0 bg-gradient-to-b from-[#DCE5EE] via-[#EFF3F6] to-[#D6DFEA] overflow-hidden">
-        {/* Stylized Tokyo/Japan Skyline */}
-        <svg
-          viewBox="0 0 1000 180"
-          preserveAspectRatio="none"
-          className="absolute bottom-[28%] left-0 w-full h-28 sm:h-36 opacity-25 pointer-events-none"
-          aria-hidden="true"
-        >
-          <path
-            d="M0 180 L0 110 L45 110 L45 70 L95 70 L95 125 L140 125 L140 50 L190 50 L190 120 L260 120 L260 85 L320 85 L320 130 L410 130 L410 40 L455 40 L455 115 L540 115 L540 75 L610 75 L610 125 L690 125 L690 60 L750 60 L750 130 L840 130 L840 48 L890 48 L890 110 L950 110 L950 85 L1000 85 L1000 180 Z"
-            fill="#64748B"
-          />
-        </svg>
-
-        {/* Ground Track */}
-        <div className="absolute bottom-0 left-0 right-0 h-[28%] bg-[#CBD5E1] border-t-2 border-[#3E4856]" />
+      {/* BATTLE ARENA (Horizontally Slidable Only) */}
+      <SlidableArena
+        gradientClassName="bg-gradient-to-b from-[#DCE5EE] via-[#EFF3F6] to-[#D6DFEA]"
+        backdrop={
+          <svg
+            viewBox="0 0 1000 180"
+            preserveAspectRatio="none"
+            className="absolute bottom-[28%] left-0 w-full h-28 sm:h-36 opacity-25 pointer-events-none"
+            aria-hidden="true"
+          >
+            <path
+              d="M0 180 L0 110 L45 110 L45 70 L95 70 L95 125 L140 125 L140 50 L190 50 L190 120 L260 120 L260 85 L320 85 L320 130 L410 130 L410 40 L455 40 L455 115 L540 115 L540 75 L610 75 L610 125 L690 125 L690 60 L750 60 L750 130 L840 130 L840 48 L890 48 L890 110 L950 110 L950 85 L1000 85 L1000 180 Z"
+              fill="#64748B"
+            />
+          </svg>
+        }
+      >
 
         {/* Left Player Castle */}
         <div
@@ -530,10 +531,10 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
             {ef.text}
           </div>
         ))}
-      </div>
+      </SlidableArena>
 
       {/* BOTTOM TACTICAL BAR */}
-      <div className="z-20 bg-[#DCE4EC] border-t-2 border-[#3E4856] px-2.5 py-2 sm:px-4 sm:py-2.5 flex items-center justify-between gap-2 shrink-0">
+      <div className="z-20 bg-[#DCE4EC] border-t-2 border-[#3E4856] py-2 sm:py-2.5 pl-[max(0.625rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] sm:px-4 flex items-center justify-between gap-2 shrink-0">
         {/* Worker Cat Upgrade */}
         <button
           type="button"

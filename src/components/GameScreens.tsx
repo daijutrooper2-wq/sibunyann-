@@ -1,18 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import {
   Check,
+  Coins,
   Compass,
+  Crosshair,
   Crown,
+  Gauge,
   Gift,
   Globe,
+  Heart,
   RotateCcw,
   ShoppingBag,
   Sparkles,
   Swords,
   Ticket,
+  Timer,
   Undo2,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { CAT_UNITS, MISSIONS, SHOP_ITEMS, STAGES } from '../data/gameData';
 import { BattleMode, GameSaveState, ScreenView, ShopItem, StageData } from '../types/game';
@@ -550,81 +556,378 @@ export const PowerUpView: React.FC<{
 };
 
 /* 3. CHARACTER DECK */
+const TRAIT_DETAIL_MAP: Record<string, { label: string; colorClass: string }> = {
+  RED: {
+    label: '赤い敵にめっぽう強い（与ダメージ 1.8倍）',
+    colorClass: 'bg-rose-50 border-rose-300 text-rose-800',
+  },
+  ZOMBIE: {
+    label: 'ゾンビにめっぽう強い（与ダメージ 1.8倍）',
+    colorClass: 'bg-violet-50 border-violet-300 text-violet-800',
+  },
+  FLOATING: {
+    label: '浮いてる敵にめっぽう強い（与ダメージ 1.8倍）',
+    colorClass: 'bg-sky-50 border-sky-300 text-sky-800',
+  },
+};
+
+function getSpeedLabel(speed: number): string {
+  if (speed >= 90) return '超俊足';
+  if (speed >= 60) return '速い';
+  if (speed >= 45) return '普通';
+  return '鈍足';
+}
+
 export const DeckView: React.FC<{
   save: GameSaveState;
   onToggleDeckCat: (catId: string) => void;
   onBack: () => void;
 }> = ({ save, onToggleDeckCat, onBack }) => {
+  const [selectedCatId, setSelectedCatId] = useState<string>(
+    save.deckIds[0] ?? CAT_UNITS[0].id
+  );
+
+  const selectedCat =
+    CAT_UNITS.find((c) => c.id === selectedCatId) ?? CAT_UNITS[0];
+  const isSelectedUnlocked = save.unlockedCatIds.includes(selectedCat.id);
+  const isSelectedInDeck = save.deckIds.includes(selectedCat.id);
+  const selectedLevel = save.catLevels[selectedCat.id] ?? 1;
+
+  const mult = 1 + (selectedLevel - 1) * 0.18;
+  const currentHp = Math.round(selectedCat.baseHp * mult);
+  const currentAtk = Math.round(selectedCat.baseAtk * mult);
+  const dps = Math.round(currentAtk / 0.95);
+  const fairMult = 1 + (10 - 1) * 0.18;
+  const fairHp = Math.round(selectedCat.baseHp * fairMult);
+  const fairAtk = Math.round(selectedCat.baseAtk * fairMult);
+
+  const traitInfo = selectedCat.strongAgainst
+    ? TRAIT_DETAIL_MAP[selectedCat.strongAgainst]
+    : null;
+
+  const canRemoveFromDeck = isSelectedInDeck && save.deckIds.length > 1;
+  const canAddToDeck = !isSelectedInDeck && save.deckIds.length < 5;
+
   return (
     <SubScreenShell titleJa="キャラクター編成" titleEn="CHARACTER DECK" save={save} onBack={onBack}>
-      <div className="mb-3 bg-[#E7EDF2] border-2 border-[#3E4856] rounded-xl p-2.5">
-        <div className="text-xs font-bold text-[#475569] mb-2">
-          出撃デッキ（最大5体 · 現在 {save.deckIds.length}/5）
-        </div>
-        <div className="grid grid-cols-5 gap-2">
-          {[0, 1, 2, 3, 4].map((slotIdx) => {
-            const catId = save.deckIds[slotIdx];
-            const cat = CAT_UNITS.find((c) => c.id === catId);
-            return (
-              <div
-                key={slotIdx}
-                className="bg-white border-2 border-[#3E4856] rounded-xl p-2 flex flex-col items-center justify-center min-h-[68px]"
-              >
-                {cat ? (
+      <div className="grid grid-cols-12 gap-3 h-full min-h-0">
+        {/* Left: Deck Slots + Character Roster */}
+        <div className="col-span-7 flex flex-col gap-2.5 min-h-0">
+          {/* Active Deck */}
+          <div className="bg-[#E7EDF2] border-2 border-[#3E4856] rounded-xl p-2.5 shrink-0">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-xs font-extrabold text-[#334155]">
+                出撃デッキ（現在 {save.deckIds.length}/5体）
+              </span>
+              <span className="text-[10px] font-semibold text-[#64748B]">
+                タップで詳細確認 · ×で外す
+              </span>
+            </div>
+            <div className="grid grid-cols-5 gap-1.5">
+              {[0, 1, 2, 3, 4].map((slotIdx) => {
+                const catId = save.deckIds[slotIdx];
+                const cat = CAT_UNITS.find((c) => c.id === catId);
+                const isInspected = cat?.id === selectedCat.id;
+                return (
+                  <div
+                    key={slotIdx}
+                    className={`relative rounded-xl border-2 p-1.5 flex flex-col items-center justify-center min-h-[58px] transition-all ${
+                      cat
+                        ? isInspected
+                          ? 'bg-[#FFFBEB] border-[#D97706] shadow-[0_2px_0_#D97706]'
+                          : 'bg-white border-[#3E4856]'
+                        : 'bg-white/50 border-dashed border-[#94A3B8]'
+                    }`}
+                  >
+                    {cat ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sound.playClick();
+                            setSelectedCatId(cat.id);
+                          }}
+                          className="flex flex-col items-center cursor-pointer w-full"
+                        >
+                          <CatSprite catId={cat.id} size={30} />
+                          <span className="text-[10px] font-bold truncate max-w-full mt-0.5 text-[#0F172A]">
+                            {cat.name}
+                          </span>
+                        </button>
+                        {save.deckIds.length > 1 && (
+                          <button
+                            type="button"
+                            aria-label={`${cat.name}をデッキから外す`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              sound.playClick();
+                              onToggleDeckCat(cat.id);
+                            }}
+                            className="absolute -top-1.5 -right-1.5 w-4.5 h-4.5 rounded-full bg-[#EF4444] text-white border border-[#3E4856] flex items-center justify-center cursor-pointer hover:brightness-110"
+                          >
+                            <X className="w-2.5 h-2.5" />
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-[10px] font-semibold text-[#94A3B8]">空き枠</span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Character Roster List */}
+          <div className="flex-1 min-h-0 overflow-y-auto pr-1 grid grid-cols-2 gap-2 content-start">
+            {CAT_UNITS.map((cat) => {
+              const unlocked = save.unlockedCatIds.includes(cat.id);
+              const inDeck = save.deckIds.includes(cat.id);
+              const isInspected = cat.id === selectedCat.id;
+              const lv = save.catLevels[cat.id] ?? 1;
+              return (
+                <div
+                  key={cat.id}
+                  className={`rounded-xl border-2 p-2 flex items-center gap-2 transition-all ${
+                    isInspected
+                      ? 'border-[#0284C7] ring-2 ring-[#38BDF8]/40 bg-[#F0F9FF]'
+                      : !unlocked
+                      ? 'border-[#94A3B8] bg-slate-200/75 opacity-75'
+                      : inDeck
+                      ? 'border-[#3E4856] bg-[#FCE09B]'
+                      : 'border-[#3E4856] bg-white hover:bg-[#F8FAFC]'
+                  }`}
+                >
                   <button
                     type="button"
                     onClick={() => {
                       sound.playClick();
-                      onToggleDeckCat(cat.id);
+                      setSelectedCatId(cat.id);
                     }}
-                    className="flex flex-col items-center cursor-pointer w-full"
+                    className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
                   >
-                    <CatSprite catId={cat.id} size={34} />
-                    <span className="text-[10px] font-bold truncate max-w-full mt-0.5">
-                      {cat.name}
-                    </span>
+                    <CatSprite catId={cat.id} size={36} className="shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1">
+                        <span className="text-xs font-extrabold truncate text-[#0F172A]">
+                          {cat.name}
+                        </span>
+                      </div>
+                      <div className="text-[10px] font-bold text-[#475569] flex items-center gap-1.5">
+                        <span>{unlocked ? `Lv.${lv}` : '未解放'}</span>
+                        <span>·</span>
+                        <span className="font-num">{cat.cost}円</span>
+                        {cat.strongAgainst && (
+                          <span className="text-[#B45309]">· 特効</span>
+                        )}
+                      </div>
+                    </div>
                   </button>
-                ) : (
-                  <span className="text-[10px] font-semibold text-[#94A3B8]">空き枠</span>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        {CAT_UNITS.map((cat) => {
-          const unlocked = save.unlockedCatIds.includes(cat.id);
-          const inDeck = save.deckIds.includes(cat.id);
-          return (
-            <button
-              key={cat.id}
-              type="button"
-              disabled={!unlocked}
-              onClick={() => {
-                sound.playClick();
-                onToggleDeckCat(cat.id);
-              }}
-              className={`rounded-xl border-2 border-[#3E4856] p-2.5 flex items-center gap-2 text-left transition-all ${
-                !unlocked
-                  ? 'bg-slate-200/70 opacity-50 cursor-not-allowed'
-                  : inDeck
-                  ? 'bg-[#FCE09B] cursor-pointer'
-                  : 'bg-white hover:bg-[#F8FAFC] cursor-pointer'
-              }`}
-            >
-              <CatSprite catId={cat.id} size={38} className="shrink-0" />
+                  {unlocked && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        setSelectedCatId(cat.id);
+                        onToggleDeckCat(cat.id);
+                      }}
+                      disabled={
+                        (inDeck && save.deckIds.length <= 1) ||
+                        (!inDeck && save.deckIds.length >= 5)
+                      }
+                      className={`px-2 py-1 rounded-lg border border-[#3E4856] text-[10px] font-extrabold shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                        inDeck
+                          ? 'bg-[#22C55E] text-white'
+                          : 'bg-white text-[#0F172A] hover:bg-[#FFFBEB]'
+                      }`}
+                    >
+                      {inDeck ? (
+                        <span className="flex items-center gap-0.5">
+                          <Check className="w-3 h-3" />
+                          編成
+                        </span>
+                      ) : (
+                        '+追加'
+                      )}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Right: Detailed Character Inspector */}
+        <div className="col-span-5 bg-white border-2 border-[#3E4856] rounded-2xl p-3 flex flex-col justify-between gap-2 min-h-0 shadow-[0_2px_0_#BAC4CF]">
+          <div className="flex flex-col gap-2 min-h-0 overflow-y-auto pr-0.5">
+            {/* Character Header */}
+            <div className="flex items-center gap-3 pb-2 border-b border-[#E2E8F0]">
+              <div className="w-15 h-15 rounded-xl bg-[#E7EDF2] border-2 border-[#3E4856] flex items-center justify-center shrink-0">
+                <CatSprite catId={selectedCat.id} size={50} />
+              </div>
               <div className="min-w-0 flex-1">
-                <div className="text-xs font-extrabold truncate">{cat.name}</div>
-                <div className="text-[10px] font-semibold text-[#475569]">
-                  {unlocked ? `コスト ${cat.cost}円` : '未解放（ガチャ）'}
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="px-1.5 py-0.5 rounded bg-[#FCE09B] border border-[#3E4856] text-[10px] font-extrabold text-[#0F172A]">
+                    {selectedCat.rarity}
+                  </span>
+                  <span className="text-[10px] font-bold tracking-wider text-[#64748B] truncate">
+                    {selectedCat.englishName}
+                  </span>
+                </div>
+                <div className="flex items-baseline justify-between gap-2 mt-0.5">
+                  <h2 className="text-base font-extrabold text-[#0F172A] truncate">
+                    {selectedCat.name}
+                  </h2>
+                  <span className="font-num text-xs font-extrabold text-[#0284C7] shrink-0">
+                    {isSelectedUnlocked ? `Lv.${selectedLevel}` : '未解放'}
+                  </span>
                 </div>
               </div>
-              {inDeck && <Check className="w-4 h-4 text-[#0F172A] shrink-0" />}
+            </div>
+
+            {/* Description */}
+            <p className="text-[11px] font-semibold text-[#334155] leading-snug bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-2.5 py-1.5">
+              {selectedCat.description}
+            </p>
+
+            {/* Detailed Stats Grid */}
+            <div className="grid grid-cols-2 gap-1.5">
+              <div className="bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg px-2.5 py-1.5">
+                <div className="flex items-center gap-1 text-[10px] font-bold text-[#64748B]">
+                  <Heart className="w-3 h-3 text-[#EF4444]" />
+                  <span>体力 (HP)</span>
+                </div>
+                <div className="font-num text-sm font-extrabold text-[#0F172A]">
+                  {currentHp.toLocaleString()}
+                  {selectedLevel > 1 && isSelectedUnlocked && (
+                    <span className="text-[10px] font-semibold text-[#64748B] ml-1">
+                      (基本{selectedCat.baseHp})
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg px-2.5 py-1.5">
+                <div className="flex items-center gap-1 text-[10px] font-bold text-[#64748B]">
+                  <Swords className="w-3 h-3 text-[#D97706]" />
+                  <span>攻撃力 (DPS {dps})</span>
+                </div>
+                <div className="font-num text-sm font-extrabold text-[#0F172A]">
+                  {currentAtk.toLocaleString()}
+                  {selectedLevel > 1 && isSelectedUnlocked && (
+                    <span className="text-[10px] font-semibold text-[#64748B] ml-1">
+                      (基本{selectedCat.baseAtk})
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg px-2.5 py-1.5">
+                <div className="flex items-center gap-1 text-[10px] font-bold text-[#64748B]">
+                  <Crosshair className="w-3 h-3 text-[#0284C7]" />
+                  <span>射程 / 攻撃タイプ</span>
+                </div>
+                <div className="text-xs font-extrabold text-[#0F172A]">
+                  <span className="font-num">{selectedCat.range}</span>
+                  <span className="ml-1.5 text-[11px] text-[#334155]">
+                    {selectedCat.isAreaAttack ? '範囲攻撃' : '単体攻撃'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg px-2.5 py-1.5">
+                <div className="flex items-center gap-1 text-[10px] font-bold text-[#64748B]">
+                  <Gauge className="w-3 h-3 text-[#16A34A]" />
+                  <span>移動速度</span>
+                </div>
+                <div className="text-xs font-extrabold text-[#0F172A]">
+                  <span className="font-num">{selectedCat.speed}</span>
+                  <span className="ml-1.5 text-[11px] text-[#334155]">
+                    ({getSpeedLabel(selectedCat.speed)})
+                  </span>
+                </div>
+              </div>
+
+              <div className="bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg px-2.5 py-1.5">
+                <div className="flex items-center gap-1 text-[10px] font-bold text-[#64748B]">
+                  <Coins className="w-3 h-3 text-[#B45309]" />
+                  <span>出撃コスト</span>
+                </div>
+                <div className="font-num text-xs font-extrabold text-[#B45309]">
+                  {selectedCat.cost} 円
+                </div>
+              </div>
+
+              <div className="bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg px-2.5 py-1.5">
+                <div className="flex items-center gap-1 text-[10px] font-bold text-[#64748B]">
+                  <Timer className="w-3 h-3 text-[#475569]" />
+                  <span>再生産時間</span>
+                </div>
+                <div className="font-num text-xs font-extrabold text-[#0F172A]">
+                  {selectedCat.cooldownSec.toFixed(1)} 秒
+                </div>
+              </div>
+            </div>
+
+            {/* Trait & Fair Mode Reference */}
+            <div className="flex flex-col gap-1">
+              <div
+                className={`border rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                  traitInfo
+                    ? traitInfo.colorClass
+                    : 'bg-slate-50 border-slate-200 text-[#475569]'
+                }`}
+              >
+                特性: {traitInfo ? traitInfo.label : '特殊属性なし（汎用ステータス型）'}
+              </div>
+              <div className="text-[10px] font-semibold text-[#64748B] px-1">
+                オンライン統一ルール(Lv.10)時：HP{' '}
+                <span className="font-num font-bold text-[#334155]">{fairHp}</span> / 攻撃{' '}
+                <span className="font-num font-bold text-[#334155]">{fairAtk}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Action CTA */}
+          {!isSelectedUnlocked ? (
+            <div className="w-full rounded-xl py-2 bg-slate-200 border-2 border-[#94A3B8] text-center text-xs font-extrabold text-[#475569]">
+              ガチャで獲得後に編成可能
+            </div>
+          ) : isSelectedInDeck ? (
+            <button
+              type="button"
+              disabled={!canRemoveFromDeck}
+              onClick={() => {
+                sound.playClick();
+                onToggleDeckCat(selectedCat.id);
+              }}
+              className={`w-full rounded-xl py-2 border-2 border-[#3E4856] text-xs font-extrabold transition-all ${
+                canRemoveFromDeck
+                  ? 'bg-[#FEE2E2] text-[#991B1B] hover:bg-[#FECACA] cursor-pointer'
+                  : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+              }`}
+            >
+              {canRemoveFromDeck ? 'デッキから外す' : '出撃デッキには最低1体必要です'}
             </button>
-          );
-        })}
+          ) : (
+            <button
+              type="button"
+              disabled={!canAddToDeck}
+              onClick={() => {
+                sound.playUpgrade();
+                onToggleDeckCat(selectedCat.id);
+              }}
+              className={`w-full rounded-xl py-2 border-2 border-[#3E4856] text-xs font-extrabold transition-all ${
+                canAddToDeck
+                  ? 'shibu-cta text-[#0F172A] cursor-pointer'
+                  : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+              }`}
+            >
+              {canAddToDeck ? 'デッキに編成する' : 'デッキ上限（5/5）に達しています'}
+            </button>
+          )}
+        </div>
       </div>
     </SubScreenShell>
   );
