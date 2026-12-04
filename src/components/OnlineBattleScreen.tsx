@@ -250,6 +250,17 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
     };
   }, [room.roomId, myRole, oppCannonDamage]);
 
+  // Clean up finished room automatically if tab is closed from the result modal
+  useEffect(() => {
+    if (!outcome) return;
+    const roomRef = ref(db, `rooms/${room.roomId}`);
+    const disconnectCleanup = onDisconnect(roomRef);
+    disconnectCleanup.remove().catch(() => {});
+    return () => {
+      disconnectCleanup.cancel().catch(() => {});
+    };
+  }, [outcome, room.roomId]);
+
   // Deterministic Local Simulation Loop
   useEffect(() => {
     let rafId = 0;

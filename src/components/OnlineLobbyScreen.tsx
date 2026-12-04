@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -48,13 +48,21 @@ interface OnlineLobbyScreenProps {
 const PLAYER_ID_KEY = 'shibunyan_online_pid_v1';
 const PLAYER_NAME_KEY = 'shibunyan_online_name_v1';
 
+function createFreshPlayerId(): string {
+  const id = `p_${Math.random().toString(36).slice(2, 10)}`;
+  try {
+    sessionStorage.setItem(PLAYER_ID_KEY, id);
+  } catch {
+    // ignore
+  }
+  return id;
+}
+
 function getOrCreatePlayerId(): string {
   try {
-    const existing = localStorage.getItem(PLAYER_ID_KEY);
+    const existing = sessionStorage.getItem(PLAYER_ID_KEY);
     if (existing) return existing;
-    const id = `p_${Math.random().toString(36).slice(2, 10)}`;
-    localStorage.setItem(PLAYER_ID_KEY, id);
-    return id;
+    return createFreshPlayerId();
   } catch {
     return `p_${Math.random().toString(36).slice(2, 10)}`;
   }
@@ -68,7 +76,12 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
   onEnterBattle,
   onBack,
 }) => {
-  const playerId = useMemo(() => getOrCreatePlayerId(), []);
+  const [playerId, setPlayerId] = useState<string>(() => getOrCreatePlayerId());
+  const playerIdRef = useRef(playerId);
+  playerIdRef.current = playerId;
+  const tabInstanceIdRef = useRef(`tab_${Math.random().toString(36).slice(2, 10)}`);
+  const battleEnteredRef = useRef(false);
+
   const [playerName, setPlayerName] = useState<string>(() => {
     try {
       return localStorage.getItem(PLAYER_NAME_KEY) || '渋にゃん司令官';
@@ -88,6 +101,56 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
+  // Deduplicate playerId even if a browser tab is cloned via "Duplicate Tab"
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    let channel: BroadcastChannel | null = null;
+    try {
+      channel = new BroadcastChannel('shibunyan_online_pid_sync_v1');
+      const myInst = tabInstanceIdRef.current;
+
+      channel.onmessage = (event: MessageEvent) => {
+        const msg = event.data as
+          | { type: 'HELLO' | 'IN_USE'; pid: string; instanceId: string; targetId?: string }
+          | undefined;
+        if (!msg) return;
+
+        if (msg.type === 'HELLO' && msg.instanceId !== myInst && msg.pid === playerIdRef.current) {
+          channel?.postMessage({
+            type: 'IN_USE',
+            pid: playerIdRef.current,
+            instanceId: myInst,
+            targetId: msg.instanceId,
+          });
+        } else if (
+          msg.type === 'IN_USE' &&
+          msg.targetId === myInst &&
+          msg.pid === playerIdRef.current
+        ) {
+          const fresh = createFreshPlayerId();
+          playerIdRef.current = fresh;
+          setPlayerId(fresh);
+        }
+      };
+
+      channel.postMessage({
+        type: 'HELLO',
+        pid: playerIdRef.current,
+        instanceId: myInst,
+      });
+    } catch {
+      // ignore if BroadcastChannel is restricted
+    }
+
+    return () => {
+      try {
+        channel?.close();
+      } catch {
+        // ignore
+      }
+    };
+  }, []);
+
   useEffect(() => {
     try {
       localStorage.setItem(PLAYER_NAME_KEY, playerName);
@@ -97,7 +160,7 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
   }, [playerName]);
 
   const buildPlayerPayload = (): RoomPlayer => ({
-    id: playerId,
+    id: playerIdRef.current,
     name: playerName.trim() || '渋にゃん司令官',
     userRank,
     deckIds: save.deckIds,
@@ -111,6 +174,7 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
   // Real-time room subscription + onDisconnect management
   useEffect(() => {
     if (!activeRoomId || !myRole) return;
+    battleEnteredRef.current = false;
 
     const roomRef = ref(db, `rooms/${activeRoomId}`);
     const myConnectedRef = ref(db, `rooms/${activeRoomId}/${myRole}/connected`);
@@ -119,13 +183,12 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
     const disconnectConn = onDisconnect(myConnectedRef);
     disconnectConn.set(false).catch(() => {});
 
-    const statusRef = ref(db, `rooms/${activeRoomId}/status`);
     const guestRef = ref(db, `rooms/${activeRoomId}/guest`);
-    const disconnectStatus = myRole === 'host' ? onDisconnect(statusRef) : null;
+    const disconnectRoom = myRole === 'host' ? onDisconnect(roomRef) : null;
     const disconnectGuest = myRole === 'guest' ? onDisconnect(guestRef) : null;
 
-    if (disconnectStatus) {
-      disconnectStatus.set('CLOSED').catch(() => {});
+    if (disconnectRoom) {
+      disconnectRoom.remove().catch(() => {});
     }
     if (disconnectGuest) {
       disconnectGuest.remove().catch(() => {});
@@ -152,6 +215,11 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
           return;
         }
 
+        // If host had ready=true and guest disconnected/left, reset host ready
+        if (myRole === 'host' && data.status === 'WAITING' && data.host?.ready && !data.guest?.connected) {
+          update(roomRef, { 'host/ready': false, updatedAt: Date.now() }).catch(() => {});
+        }
+
         // If both players are present, connected, and ready -> Host transitions room to BATTLE
         if (
           myRole === 'host' &&
@@ -168,9 +236,10 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
         }
 
         // Launch battle view once status flips to BATTLE
-        if (data.status === 'BATTLE' && data.guest) {
-          // Cancel waiting-room guest removal on battle start so battle disconnect handles it
-          disconnectStatus?.cancel().catch(() => {});
+        if (data.status === 'BATTLE' && data.guest && !battleEnteredRef.current) {
+          battleEnteredRef.current = true;
+          // Cancel waiting-room disconnect cleanup before battle takes over
+          disconnectRoom?.cancel().catch(() => {});
           disconnectGuest?.cancel().catch(() => {});
           onEnterBattle(data, myRole);
         }
@@ -183,7 +252,7 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
     return () => {
       unsubscribe();
       disconnectConn.cancel().catch(() => {});
-      disconnectStatus?.cancel().catch(() => {});
+      disconnectRoom?.cancel().catch(() => {});
       disconnectGuest?.cancel().catch(() => {});
     };
   }, [activeRoomId, myRole, onEnterBattle]);
@@ -311,26 +380,30 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
 
       for (const cand of candidates) {
         const roomRef = ref(db, `rooms/${cand.roomId}`);
-        const txResult = await runTransaction(roomRef, (current: OnlineRoomData | null) => {
-          if (!current) return undefined;
-          if (current.status !== 'WAITING' || !current.host?.connected) return undefined;
-          if (current.guest && current.guest.id !== playerId && current.guest.connected) {
+        const guestRef = ref(db, `rooms/${cand.roomId}/guest`);
+        const txResult = await runTransaction(guestRef, (currentGuest: RoomPlayer | null) => {
+          if (currentGuest && currentGuest.id !== playerId && currentGuest.connected) {
             return undefined;
           }
-          return {
-            ...current,
-            updatedAt: Date.now(),
-            guest: buildPlayerPayload(),
-          };
+          return buildPlayerPayload();
         });
 
         if (txResult.committed) {
-          setMyRole('guest');
-          setActiveRoomId(cand.roomId);
-          setRoomData(txResult.snapshot.val() as OnlineRoomData);
-          setQuickStatus(null);
-          sound.playUpgrade();
-          return;
+          const updatedSnap = await get(roomRef);
+          if (updatedSnap.exists()) {
+            const latestRoom = updatedSnap.val() as OnlineRoomData;
+            if (latestRoom.status === 'WAITING' && latestRoom.host?.connected) {
+              await update(roomRef, { updatedAt: Date.now() }).catch(() => {});
+              setMyRole('guest');
+              setActiveRoomId(cand.roomId);
+              setRoomData(latestRoom);
+              setQuickStatus(null);
+              sound.playUpgrade();
+              return;
+            }
+          }
+          // Room became unavailable while claiming guest slot -> clean up and try next
+          await remove(guestRef).catch(() => {});
         }
       }
 
@@ -446,17 +519,12 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
         return;
       }
 
-      const txResult = await runTransaction(roomRef, (current: OnlineRoomData | null) => {
-        if (!current) return undefined;
-        if (current.status !== 'WAITING' || !current.host?.connected) return undefined;
-        if (current.guest && current.guest.id !== playerId && current.guest.connected) {
+      const guestRef = ref(db, `rooms/${code}/guest`);
+      const txResult = await runTransaction(guestRef, (currentGuest: RoomPlayer | null) => {
+        if (currentGuest && currentGuest.id !== playerId && currentGuest.connected) {
           return undefined;
         }
-        return {
-          ...current,
-          updatedAt: Date.now(),
-          guest: buildPlayerPayload(),
-        };
+        return buildPlayerPayload();
       });
 
       if (!txResult.committed) {
@@ -478,9 +546,26 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
         return;
       }
 
+      const updatedSnap = await get(roomRef);
+      if (!updatedSnap.exists()) {
+        setErrorMsg(`ルーム「${code}」が見つかりません。`);
+        return;
+      }
+      const latestRoom = updatedSnap.val() as OnlineRoomData;
+      if (latestRoom.status !== 'WAITING' || !latestRoom.host?.connected) {
+        await remove(guestRef).catch(() => {});
+        setErrorMsg(
+          !latestRoom.host?.connected
+            ? 'このルームのホストが切断されています。'
+            : 'このルームはすでに対戦中または終了しています。'
+        );
+        return;
+      }
+
+      await update(roomRef, { updatedAt: Date.now() }).catch(() => {});
       setMyRole('guest');
       setActiveRoomId(code);
-      setRoomData(txResult.snapshot.val() as OnlineRoomData);
+      setRoomData(latestRoom);
       sound.playUpgrade();
     } catch (err) {
       setErrorMsg(
@@ -532,12 +617,13 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
     if (!rid || !role) return;
     try {
       if (role === 'host') {
+        await remove(ref(db, `rooms/${rid}`));
+      } else {
         await update(ref(db, `rooms/${rid}`), {
-          status: 'CLOSED',
+          guest: null,
+          'host/ready': false,
           updatedAt: Date.now(),
         });
-      } else {
-        await remove(ref(db, `rooms/${rid}/guest`));
       }
     } catch {
       // ignore cleanup error
