@@ -6,15 +6,15 @@ import {
   onValue,
   push,
   ref,
+  remove,
   update,
 } from 'firebase/database';
 import { CAT_UNITS } from '../data/gameData';
 import { db } from '../firebase';
 import {
   GameSaveState,
-  OnlineCannonEvent,
+  OnlineActionEvent,
   OnlineRoomData,
-  OnlineSpawnEvent,
 } from '../types/game';
 import { sound } from '../utils/sound';
 import { CatSprite } from './CatSprite';
@@ -37,6 +37,7 @@ interface PvPUnit {
   speed: number;
   range: number;
   isArea: boolean;
+  strongAgainst?: string;
   attackCooldownMs: number;
   isAttackingUntil: number;
 }
@@ -51,6 +52,7 @@ interface FloatingEffect {
 
 const LANE_LEFT = 95;
 const LANE_RIGHT = 905;
+const FAIR_UNIFIED_LEVEL = 10;
 
 export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
   room,
@@ -62,39 +64,58 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
   const myPlayer = myRole === 'host' ? room.host : room.guest!;
   const oppPlayer = myRole === 'host' ? room.guest! : room.host;
 
-  const isFair = room.rule === 'FAIR';
-  const myCastleMaxHp = isFair ? 2400 : 1200 + Math.max(0, myPlayer.userRank - 200) * 50;
-  const oppCastleMaxHp = isFair ? 2400 : 1200 + Math.max(0, oppPlayer.userRank - 200) * 50;
+  const isFairMode = room.fairMode ?? room.rule === 'FAIR';
+
+  // Effective levels based on rule (レベル統一 vs 育成反映)
+  const myEffectiveWalletLv = isFairMode ? FAIR_UNIFIED_LEVEL : (myPlayer.walletLevel ?? save.walletLevel ?? 1);
+  const oppEffectiveWalletLv = isFairMode ? FAIR_UNIFIED_LEVEL : (oppPlayer.walletLevel ?? 1);
+  const myEffectiveCannonLv = isFairMode ? FAIR_UNIFIED_LEVEL : (myPlayer.cannonLevel ?? save.cannonLevel ?? 1);
+  const oppEffectiveCannonLv = isFairMode ? FAIR_UNIFIED_LEVEL : (oppPlayer.cannonLevel ?? 1);
+
+  const myCastleMaxHp = isFairMode
+    ? 3000
+    : 1200 + Math.max(0, myPlayer.userRank - 200) * 40 + (myEffectiveWalletLv - 1) * 150;
+  const oppCastleMaxHp = isFairMode
+    ? 3000
+    : 1200 + Math.max(0, oppPlayer.userRank - 200) * 40 + (oppEffectiveWalletLv - 1) * 150;
+
+  const myInitialMaxMoney = isFairMode ? 1200 : 850 + (myEffectiveWalletLv - 1) * 120;
+  const myCannonDamage = 120 + myEffectiveCannonLv * 25;
+  const oppCannonDamage = 120 + oppEffectiveCannonLv * 25;
 
   const [cannonBeam, setCannonBeam] = useState<'mine' | 'enemy' | null>(null);
   const [outcome, setOutcome] = useState<'WON' | 'LOST' | null>(null);
   const [disconnectWon, setDisconnectWon] = useState(false);
+  const [exiting, setExiting] = useState(false);
 
   const [hud, setHud] = useState({
-    money: 150,
-    maxMoney: 900,
+    money: 180,
+    maxMoney: myInitialMaxMoney,
     workerLevel: 1,
+    oppWorkerLevel: 1,
     myHp: myCastleMaxHp,
     oppHp: oppCastleMaxHp,
-    cannonCharge: 20,
+    cannonCharge: 25,
     cooldowns: {} as Record<string, number>,
     units: [] as PvPUnit[],
     effects: [] as FloatingEffect[],
   });
 
   const stateRef = useRef({
-    money: 150,
-    maxMoney: 900,
+    money: 180,
+    maxMoney: myInitialMaxMoney,
     workerLevel: 1,
+    oppWorkerLevel: 1,
     myHp: myCastleMaxHp,
     oppHp: oppCastleMaxHp,
-    cannonCharge: 20,
+    cannonCharge: 25,
     cooldowns: {} as Record<string, number>,
     units: [] as PvPUnit[],
     effects: [] as FloatingEffect[],
     nextUid: 1,
     finished: false,
-    battleStartedAt: Date.now(),
+    battleStartedAtPerf: performance.now(),
+    battleStartedAtWall: Date.now(),
   });
 
   const deckDefs = save.deckIds
@@ -117,10 +138,11 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
   const createPvPUnit = (defId: string, side: 'mine' | 'enemy'): PvPUnit | null => {
     const def = CAT_UNITS.find((c) => c.id === defId);
     if (!def) return null;
-    const lv = isFair
-      ? 5
+
+    const lv = isFairMode
+      ? FAIR_UNIFIED_LEVEL
       : side === 'mine'
-      ? myPlayer.catLevels?.[defId] ?? 1
+      ? myPlayer.catLevels?.[defId] ?? save.catLevels[defId] ?? 1
       : oppPlayer.catLevels?.[defId] ?? 1;
     const mult = 1 + (lv - 1) * 0.18;
 
@@ -135,17 +157,27 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
       speed: def.speed,
       range: def.range,
       isArea: def.isAreaAttack,
+      strongAgainst: def.strongAgainst,
       attackCooldownMs: 0,
       isAttackingUntil: 0,
     };
   };
 
-  // Subscribe to RTDB room presence, spawns, and cannon events
+  const pushAction = (payload: Omit<OnlineActionEvent, 'sender' | 'elapsedMs' | 'ts'>) => {
+    const elapsedMs = Math.round(performance.now() - stateRef.current.battleStartedAtPerf);
+    push(ref(db, `rooms/${room.roomId}/actions`), {
+      ...payload,
+      sender: myRole,
+      elapsedMs,
+      ts: Date.now(),
+    }).catch(() => {});
+  };
+
+  // Subscribe to RTDB room presence and rooms/{roomId}/actions event stream
   useEffect(() => {
     const roomRef = ref(db, `rooms/${room.roomId}`);
     const myConnectedRef = ref(db, `rooms/${room.roomId}/${myRole}/connected`);
-    const spawnsRef = ref(db, `rooms/${room.roomId}/spawns`);
-    const cannonsRef = ref(db, `rooms/${room.roomId}/cannons`);
+    const actionsRef = ref(db, `rooms/${room.roomId}/actions`);
 
     const disconnectConn = onDisconnect(myConnectedRef);
     disconnectConn.set(false).catch(() => {});
@@ -155,9 +187,11 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
       const data = snap.val() as OnlineRoomData;
       const s = stateRef.current;
 
-      // Opponent disconnected mid-match
+      // Once result modal is shown, do not overwrite outcome
+      if (s.finished) return;
+
       const oppConnected = myRole === 'host' ? data.guest?.connected : data.host?.connected;
-      if (!oppConnected && !s.finished) {
+      if (!oppConnected) {
         s.finished = true;
         setDisconnectWon(true);
         setOutcome('WON');
@@ -165,7 +199,7 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
         return;
       }
 
-      if (data.status === 'FINISHED' && data.winner && !s.finished) {
+      if (data.status === 'FINISHED' && data.winner) {
         s.finished = true;
         const won = data.winner === myRole;
         setOutcome(won ? 'WON' : 'LOST');
@@ -173,41 +207,50 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
       }
     });
 
-    const unsubSpawns = onChildAdded(spawnsRef, (snap) => {
-      const ev = snap.val() as OnlineSpawnEvent | null;
+    const unsubActions = onChildAdded(actionsRef, (snap) => {
+      const ev = snap.val() as OnlineActionEvent | null;
       if (!ev || ev.sender === myRole) return;
-      if (ev.ts < stateRef.current.battleStartedAt - 3000) return;
-      const unit = createPvPUnit(ev.catId, 'enemy');
-      if (unit) {
-        stateRef.current.units.push(unit);
-      }
-    });
+      if (ev.ts < stateRef.current.battleStartedAtWall - 4000) return;
 
-    const unsubCannons = onChildAdded(cannonsRef, (snap) => {
-      const ev = snap.val() as OnlineCannonEvent | null;
-      if (!ev || ev.sender === myRole) return;
-      if (ev.ts < stateRef.current.battleStartedAt - 3000) return;
-      setCannonBeam('enemy');
-      setTimeout(() => setCannonBeam(null), 360);
-      sound.playCannon();
-      stateRef.current.units.forEach((u) => {
-        if (u.side === 'mine') {
-          u.hp -= 160;
-          u.x = Math.max(LANE_LEFT + 10, u.x - 60);
-          addEffect(u.x, '-160', '#DC2626');
+      switch (ev.type) {
+        case 'SPAWN_UNIT': {
+          if (!ev.catId) break;
+          const unit = createPvPUnit(ev.catId, 'enemy');
+          if (unit) {
+            stateRef.current.units.push(unit);
+          }
+          break;
         }
-      });
+        case 'FIRE_CANNON': {
+          setCannonBeam('enemy');
+          setTimeout(() => setCannonBeam(null), 360);
+          sound.playCannon();
+          stateRef.current.units.forEach((u) => {
+            if (u.side === 'mine') {
+              u.hp -= oppCannonDamage;
+              u.x = Math.max(LANE_LEFT + 10, u.x - 62);
+              addEffect(u.x, `-${oppCannonDamage}`, '#DC2626');
+            }
+          });
+          break;
+        }
+        case 'UPGRADE_WALLET': {
+          const nextLv = ev.workerLevel ?? stateRef.current.oppWorkerLevel + 1;
+          stateRef.current.oppWorkerLevel = nextLv;
+          addEffect(LANE_RIGHT - 20, `敵働きネコ Lv.${nextLv}`, '#0284C7');
+          break;
+        }
+      }
     });
 
     return () => {
       unsubRoom();
-      unsubSpawns();
-      unsubCannons();
+      unsubActions();
       disconnectConn.cancel().catch(() => {});
     };
-  }, [room.roomId, myRole]);
+  }, [room.roomId, myRole, oppCannonDamage]);
 
-  // Simulation Loop
+  // Deterministic Local Simulation Loop
   useEffect(() => {
     let rafId = 0;
     let lastTime = performance.now();
@@ -219,9 +262,9 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
       const s = stateRef.current;
       if (!s.finished) {
         const dtSec = dt / 1000;
-        const incomePerSec = 32 + (s.workerLevel - 1) * 14;
+        const incomePerSec = 32 + (s.workerLevel - 1) * 14 + (myEffectiveWalletLv - 1) * 2;
         s.money = Math.min(s.maxMoney, s.money + incomePerSec * dtSec);
-        s.cannonCharge = Math.min(100, s.cannonCharge + 5.5 * dtSec);
+        s.cannonCharge = Math.min(100, s.cannonCharge + (5.5 + (myEffectiveCannonLv - 1) * 0.25) * dtSec);
 
         Object.keys(s.cooldowns).forEach((k) => {
           if (s.cooldowns[k] > 0) {
@@ -229,7 +272,6 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
           }
         });
 
-        // Update all units
         s.units.forEach((u) => {
           if (u.hp <= 0) return;
           if (u.attackCooldownMs > 0) {
@@ -241,6 +283,7 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
               (e) => e.side === 'enemy' && e.hp > 0 && e.x >= u.x - 12 && e.x - u.x <= u.range
             );
             const atCastle = LANE_RIGHT - u.x <= u.range;
+
             if (targets.length > 0 || atCastle) {
               if (u.attackCooldownMs <= 0) {
                 u.attackCooldownMs = 950;
@@ -266,6 +309,7 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
               (m) => m.side === 'mine' && m.hp > 0 && m.x <= u.x + 12 && u.x - m.x <= u.range
             );
             const atCastle = u.x - LANE_LEFT <= u.range;
+
             if (targets.length > 0 || atCastle) {
               if (u.attackCooldownMs <= 0) {
                 u.attackCooldownMs = 950;
@@ -314,6 +358,7 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
         money: Math.floor(s.money),
         maxMoney: s.maxMoney,
         workerLevel: s.workerLevel,
+        oppWorkerLevel: s.oppWorkerLevel,
         myHp: s.myHp,
         oppHp: s.oppHp,
         cannonCharge: Math.floor(s.cannonCharge),
@@ -327,7 +372,7 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [room.roomId, myRole, oppRole]);
+  }, [room.roomId, myRole, oppRole, myEffectiveWalletLv, myEffectiveCannonLv]);
 
   const handleSpawnCat = (catId: string) => {
     const s = stateRef.current;
@@ -341,11 +386,7 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
     if (unit) s.units.push(unit);
     sound.playDeploy();
 
-    push(ref(db, `rooms/${room.roomId}/spawns`), {
-      sender: myRole,
-      catId,
-      ts: Date.now(),
-    }).catch(() => {});
+    pushAction({ type: 'SPAWN_UNIT', catId });
   };
 
   const handleUpgradeWorker = () => {
@@ -355,9 +396,11 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
     if (s.money < cost) return;
     s.money -= cost;
     s.workerLevel += 1;
-    s.maxMoney = 900 + (s.workerLevel - 1) * 320;
+    s.maxMoney = myInitialMaxMoney + (s.workerLevel - 1) * 320;
     sound.playUpgrade();
     addEffect(LANE_LEFT + 20, `働きネコ Lv.${s.workerLevel}!`, '#D97706');
+
+    pushAction({ type: 'UPGRADE_WALLET', workerLevel: s.workerLevel });
   };
 
   const handleFireCannon = () => {
@@ -370,16 +413,13 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
 
     s.units.forEach((u) => {
       if (u.side === 'enemy') {
-        u.hp -= 160;
-        u.x = Math.min(LANE_RIGHT - 10, u.x + 60);
-        addEffect(u.x, '-160', '#2563EB');
+        u.hp -= myCannonDamage;
+        u.x = Math.min(LANE_RIGHT - 10, u.x + 62);
+        addEffect(u.x, `-${myCannonDamage}`, '#2563EB');
       }
     });
 
-    push(ref(db, `rooms/${room.roomId}/cannons`), {
-      sender: myRole,
-      ts: Date.now(),
-    }).catch(() => {});
+    pushAction({ type: 'FIRE_CANNON' });
   };
 
   const handleSurrender = () => {
@@ -392,6 +432,22 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
       winner: oppRole,
       updatedAt: Date.now(),
     }).catch(() => {});
+  };
+
+  const handleReturnHome = async () => {
+    if (exiting) return;
+    setExiting(true);
+    sound.playClick();
+    try {
+      await remove(ref(db, `rooms/${room.roomId}`));
+    } catch {
+      // ignore if already removed by opponent
+    }
+    onFinish({
+      won: outcome === 'WON',
+      xpEarned: outcome === 'WON' ? 350 : 80,
+      catFoodEarned: outcome === 'WON' ? 25 : 5,
+    });
   };
 
   const nowTs = performance.now();
@@ -414,12 +470,12 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
           <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#0369A1]">
             <Globe className="w-3.5 h-3.5" />
             <span>
-              ROOM {room.roomId} · {isFair ? 'レベル統一' : '育成反映'}
+              ROOM {room.roomId} · {isFairMode ? 'レベル統一 (Lv.10)' : '育成反映'}
             </span>
           </div>
 
           <span className="hidden sm:inline text-xs font-bold text-[#475569]">
-            VS {oppPlayer.name}
+            VS {oppPlayer.name} (働きネコ Lv.{hud.oppWorkerLevel})
           </span>
         </div>
 
@@ -430,12 +486,15 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
         </div>
       </div>
 
-      {/* ARENA */}
+      {/* ARENA (Unified Perspective: Self = Left, Opponent = Right) */}
       <div className="relative flex-1 min-h-0 bg-gradient-to-b from-[#DBEAFE] via-[#EFF3F6] to-[#D6DFEA] overflow-hidden">
         <div className="absolute bottom-0 left-0 right-0 h-[28%] bg-[#CBD5E1] border-t-2 border-[#3E4856]" />
 
-        {/* My Castle (Left) */}
-        <div className="absolute bottom-[24%] left-[2.5%] flex flex-col items-center z-10 w-[74px]">
+        {/* My Castle (Left / 自陣) */}
+        <div className="absolute bottom-[24%] left-[2.5%] flex flex-col items-center z-10 w-[78px]">
+          <span className="text-[10px] font-extrabold text-[#334155] mb-0.5 truncate max-w-[90px]">
+            {myPlayer.name}
+          </span>
           <div className="mb-1 bg-white/95 border border-[#3E4856] rounded px-1.5 py-0.5 text-[10px] font-num font-bold text-[#0F172A] whitespace-nowrap">
             {hud.myHp}/{myCastleMaxHp}
           </div>
@@ -447,8 +506,11 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
           </svg>
         </div>
 
-        {/* Opponent Castle (Right) */}
-        <div className="absolute bottom-[24%] right-[2.5%] flex flex-col items-center z-10 w-[74px]">
+        {/* Opponent Castle (Right / 敵陣) */}
+        <div className="absolute bottom-[24%] right-[2.5%] flex flex-col items-center z-10 w-[78px]">
+          <span className="text-[10px] font-extrabold text-[#0369A1] mb-0.5 truncate max-w-[90px]">
+            {oppPlayer.name}
+          </span>
           <div className="mb-1 bg-white/95 border border-[#3E4856] rounded px-1.5 py-0.5 text-[10px] font-num font-bold text-[#0284C7] whitespace-nowrap">
             {hud.oppHp}/{oppCastleMaxHp}
           </div>
@@ -583,21 +645,29 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
         </button>
       </div>
 
-      {/* OUTCOME OVERLAY */}
+      {/* WIN! / LOSE... RESULT MODAL */}
       {outcome && (
         <div className="absolute inset-0 z-40 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-[#EFF3F6] border-2 border-[#3E4856] rounded-2xl p-6 max-w-sm w-full text-center shadow-2xl">
-            <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-[#F8C973] border-2 border-[#3E4856] mb-2">
+            <div
+              className={`inline-flex items-center justify-center w-12 h-12 rounded-full border-2 border-[#3E4856] mb-2 ${
+                outcome === 'WON' ? 'bg-[#F8C973]' : 'bg-slate-300'
+              }`}
+            >
               <Shield className="w-6 h-6 text-[#0F172A]" />
             </div>
-            <h2 className="text-2xl font-extrabold text-[#0F172A]">
-              {outcome === 'WON' ? 'オンライン勝利！' : '敗北…'}
+            <h2
+              className={`text-3xl font-extrabold tracking-wider ${
+                outcome === 'WON' ? 'text-[#B45309]' : 'text-[#475569]'
+              }`}
+            >
+              {outcome === 'WON' ? 'WIN!' : 'LOSE...'}
             </h2>
             <p className="text-xs font-semibold text-[#475569] mt-1 mb-4">
               {disconnectWon
                 ? '対戦相手が通信切断したため勝利となりました。'
                 : outcome === 'WON'
-                ? `${oppPlayer.name} との対決を制した！`
+                ? `${oppPlayer.name} とのオンライン対決に勝利！`
                 : `${oppPlayer.name} に敗北した…`}
             </p>
 
@@ -618,17 +688,11 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
 
             <button
               type="button"
-              onClick={() => {
-                sound.playClick();
-                onFinish({
-                  won: outcome === 'WON',
-                  xpEarned: outcome === 'WON' ? 350 : 80,
-                  catFoodEarned: outcome === 'WON' ? 25 : 5,
-                });
-              }}
-              className="shibu-cta w-full rounded-xl py-2.5 font-extrabold text-sm cursor-pointer"
+              disabled={exiting}
+              onClick={handleReturnHome}
+              className="shibu-cta w-full rounded-xl py-2.5 font-extrabold text-sm cursor-pointer disabled:opacity-60"
             >
-              ロビーに戻る / RETURN TO LOBBY
+              {exiting ? 'ルーム整理中...' : 'ホームに戻る / RETURN HOME'}
             </button>
           </div>
         </div>

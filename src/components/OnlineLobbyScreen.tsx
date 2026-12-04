@@ -99,6 +99,8 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
     userRank,
     deckIds: save.deckIds,
     catLevels: save.catLevels,
+    cannonLevel: save.cannonLevel,
+    walletLevel: save.walletLevel,
     ready: false,
     connected: true,
   });
@@ -208,6 +210,7 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
       const initialRoom: OnlineRoomData = {
         roomId: chosenCode,
         rule: selectedRule,
+        fairMode: selectedRule === 'FAIR',
         status: 'WAITING',
         createdAt: Date.now(),
         updatedAt: Date.now(),
@@ -296,6 +299,8 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
       ready: !currentReady,
       deckIds: save.deckIds,
       catLevels: save.catLevels,
+      cannonLevel: save.cannonLevel,
+      walletLevel: save.walletLevel,
       userRank,
     });
   };
@@ -305,6 +310,7 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
     sound.playClick();
     const updates: Record<string, unknown> = {
       rule: nextRule,
+      fairMode: nextRule === 'FAIR',
       updatedAt: Date.now(),
       'host/ready': false,
     };

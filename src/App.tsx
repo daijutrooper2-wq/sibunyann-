@@ -397,7 +397,7 @@ export default function App() {
                 },
               }));
               setActiveOnlineMatch(null);
-              setScreen('ONLINE_LOBBY');
+              setScreen('HOME');
             }}
           />
         ) : (

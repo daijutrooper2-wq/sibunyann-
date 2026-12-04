@@ -9,24 +9,27 @@ export interface RoomPlayer {
   userRank: number;
   deckIds: string[];
   catLevels: Record<string, number>;
+  cannonLevel: number;
+  walletLevel: number;
   ready: boolean;
   connected: boolean;
 }
 
-export interface OnlineSpawnEvent {
-  sender: 'host' | 'guest';
-  catId: string;
-  ts: number;
-}
+export type OnlineActionType = 'SPAWN_UNIT' | 'FIRE_CANNON' | 'UPGRADE_WALLET';
 
-export interface OnlineCannonEvent {
+export interface OnlineActionEvent {
+  type: OnlineActionType;
   sender: 'host' | 'guest';
+  catId?: string;
+  workerLevel?: number;
+  elapsedMs: number;
   ts: number;
 }
 
 export interface OnlineRoomData {
   roomId: string;
   rule: OnlineRule;
+  fairMode: boolean;
   status: RoomStatus;
   createdAt: number;
   updatedAt: number;
