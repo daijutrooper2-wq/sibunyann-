@@ -189,15 +189,41 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
   }, [activeRoomId, myRole, onEnterBattle]);
 
   const createRoomWithCode = async (isPublic: boolean): Promise<OnlineRoomData | null> => {
+    const roomsSnap = await get(ref(db, 'rooms'));
+    const existingMap: Record<string, OnlineRoomData> = roomsSnap.exists()
+      ? (roomsSnap.val() as Record<string, OnlineRoomData>)
+      : {};
+
     let chosenCode = '';
-    for (let attempt = 0; attempt < 8; attempt++) {
+    for (let attempt = 0; attempt < 30; attempt++) {
       const candidate = String(Math.floor(1000 + Math.random() * 9000));
-      const snap = await get(ref(db, `rooms/${candidate}`));
-      if (!snap.exists() || snap.val()?.status === 'CLOSED') {
+      if (!(candidate in existingMap)) {
         chosenCode = candidate;
         break;
       }
     }
+
+    if (!chosenCode) {
+      for (let codeNum = 1000; codeNum <= 9999; codeNum++) {
+        const candidate = String(codeNum);
+        if (!(candidate in existingMap)) {
+          chosenCode = candidate;
+          break;
+        }
+      }
+    }
+
+    if (!chosenCode) {
+      const now = Date.now();
+      for (const [key, r] of Object.entries(existingMap)) {
+        const age = now - (r?.updatedAt || r?.createdAt || 0);
+        if (!r || r.status === 'CLOSED' || r.status === 'FINISHED' || age > 60 * 60 * 1000) {
+          chosenCode = key;
+          break;
+        }
+      }
+    }
+
     if (!chosenCode) {
       return null;
     }
@@ -346,8 +372,82 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
 
     try {
       const roomRef = ref(db, `rooms/${code}`);
+      const initialSnap = await get(roomRef);
+
+      if (!initialSnap.exists()) {
+        setErrorMsg(`ルーム「${code}」が見つかりません。`);
+        return;
+      }
+
+      const existing = initialSnap.val() as OnlineRoomData;
+
+      if (existing.status === 'CLOSED' || existing.status === 'FINISHED') {
+        setErrorMsg('このルームはすでに終了しています。');
+        return;
+      }
+
+      // Case 1: Rejoin as Host if playerId matches host.id
+      if (existing.host?.id === playerId) {
+        const refreshedHost: RoomPlayer = {
+          ...buildPlayerPayload(),
+          ready: existing.host.ready ?? false,
+          connected: true,
+        };
+        await update(roomRef, {
+          updatedAt: Date.now(),
+          host: refreshedHost,
+        });
+        const updatedRoom: OnlineRoomData = { ...existing, host: refreshedHost };
+        if (existing.status === 'BATTLE' && existing.guest) {
+          onEnterBattle(updatedRoom, 'host');
+        } else {
+          setMyRole('host');
+          setActiveRoomId(code);
+          setRoomData(updatedRoom);
+          sound.playUpgrade();
+        }
+        return;
+      }
+
+      // Case 2: Rejoin as Guest if playerId matches guest.id
+      if (existing.guest?.id === playerId) {
+        if (!existing.host?.connected) {
+          setErrorMsg('このルームのホストが切断されています。');
+          return;
+        }
+        const refreshedGuest: RoomPlayer = {
+          ...buildPlayerPayload(),
+          ready: existing.guest.ready ?? false,
+          connected: true,
+        };
+        await update(roomRef, {
+          updatedAt: Date.now(),
+          guest: refreshedGuest,
+        });
+        const updatedRoom: OnlineRoomData = { ...existing, guest: refreshedGuest };
+        if (existing.status === 'BATTLE') {
+          onEnterBattle(updatedRoom, 'guest');
+        } else {
+          setMyRole('guest');
+          setActiveRoomId(code);
+          setRoomData(updatedRoom);
+          sound.playUpgrade();
+        }
+        return;
+      }
+
+      // Case 3: New Guest joining an open room
+      if (existing.status !== 'WAITING') {
+        setErrorMsg('このルームはすでに対戦中です。');
+        return;
+      }
+      if (!existing.host?.connected) {
+        setErrorMsg('このルームのホストが切断されています。');
+        return;
+      }
+
       const txResult = await runTransaction(roomRef, (current: OnlineRoomData | null) => {
-        if (!current) return undefined; // abort if missing
+        if (!current) return undefined;
         if (current.status !== 'WAITING' || !current.host?.connected) return undefined;
         if (current.guest && current.guest.id !== playerId && current.guest.connected) {
           return undefined;
@@ -367,8 +467,12 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
           const d = checkSnap.val() as OnlineRoomData;
           if (d.status !== 'WAITING') {
             setErrorMsg('このルームはすでに対戦中または終了しています。');
-          } else {
+          } else if (!d.host?.connected) {
+            setErrorMsg('このルームのホストが切断されています。');
+          } else if (d.guest && d.guest.id !== playerId && d.guest.connected) {
             setErrorMsg('このルームはすでに満員です。');
+          } else {
+            setErrorMsg('ルームへの入室に失敗しました。もう一度お試しください。');
           }
         }
         return;
