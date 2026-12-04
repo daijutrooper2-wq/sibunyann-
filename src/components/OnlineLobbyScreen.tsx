@@ -12,6 +12,7 @@ import {
   Undo2,
   UserPlus,
   WifiOff,
+  Zap,
 } from 'lucide-react';
 import {
   get,
@@ -77,11 +78,13 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
   });
 
   const [selectedRule, setSelectedRule] = useState<OnlineRule>('FAIR');
+  const [isPrivateRoom, setIsPrivateRoom] = useState(false);
   const [joinCode, setJoinCode] = useState('');
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   const [myRole, setMyRole] = useState<'host' | 'guest' | null>(null);
   const [roomData, setRoomData] = useState<OnlineRoomData | null>(null);
   const [busy, setBusy] = useState(false);
+  const [quickStatus, setQuickStatus] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -185,50 +188,144 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
     };
   }, [activeRoomId, myRole, onEnterBattle]);
 
+  const createRoomWithCode = async (isPublic: boolean): Promise<OnlineRoomData | null> => {
+    let chosenCode = '';
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const candidate = String(Math.floor(1000 + Math.random() * 9000));
+      const snap = await get(ref(db, `rooms/${candidate}`));
+      if (!snap.exists() || snap.val()?.status === 'CLOSED') {
+        chosenCode = candidate;
+        break;
+      }
+    }
+    if (!chosenCode) {
+      return null;
+    }
+
+    const initialRoom: OnlineRoomData = {
+      roomId: chosenCode,
+      rule: selectedRule,
+      fairMode: selectedRule === 'FAIR',
+      isPublic,
+      status: 'WAITING',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      host: buildPlayerPayload(),
+      guest: null,
+      winner: null,
+    };
+
+    await set(ref(db, `rooms/${chosenCode}`), initialRoom);
+    return initialRoom;
+  };
+
   const handleCreateRoom = async () => {
     if (busy) return;
     sound.playClick();
     setBusy(true);
     setErrorMsg(null);
+    setQuickStatus(null);
 
     try {
-      let chosenCode = '';
-      for (let attempt = 0; attempt < 8; attempt++) {
-        const candidate = String(Math.floor(1000 + Math.random() * 9000));
-        const snap = await get(ref(db, `rooms/${candidate}`));
-        if (!snap.exists() || snap.val()?.status === 'CLOSED') {
-          chosenCode = candidate;
-          break;
-        }
-      }
-      if (!chosenCode) {
+      const created = await createRoomWithCode(!isPrivateRoom);
+      if (!created) {
         setErrorMsg('空きルームコードの生成に失敗しました。もう一度お試しください。');
-        setBusy(false);
         return;
       }
 
-      const initialRoom: OnlineRoomData = {
-        roomId: chosenCode,
-        rule: selectedRule,
-        fairMode: selectedRule === 'FAIR',
-        status: 'WAITING',
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-        host: buildPlayerPayload(),
-        guest: null,
-        winner: null,
-      };
-
-      await set(ref(db, `rooms/${chosenCode}`), initialRoom);
       setMyRole('host');
-      setActiveRoomId(chosenCode);
-      setRoomData(initialRoom);
+      setActiveRoomId(created.roomId);
+      setRoomData(created);
       sound.playUpgrade();
     } catch (err) {
       setErrorMsg(
         `ルーム作成に失敗しました（Realtime Database接続またはルールを確認してください）: ${
           err instanceof Error ? err.message : ''
         }`
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleQuickMatch = async () => {
+    if (busy) return;
+    sound.playClick();
+    setBusy(true);
+    setErrorMsg(null);
+    setQuickStatus('空いている対戦ルームを検索中...');
+
+    try {
+      const roomsSnap = await get(ref(db, 'rooms'));
+      const now = Date.now();
+      const candidates: OnlineRoomData[] = [];
+
+      if (roomsSnap.exists()) {
+        const allRooms = roomsSnap.val() as Record<string, OnlineRoomData>;
+        Object.values(allRooms).forEach((r) => {
+          if (!r || !r.roomId) return;
+          if (r.status !== 'WAITING') return;
+          if (!r.host?.connected) return;
+          if (r.host.id === playerId) return;
+          if (r.guest && r.guest.connected) return;
+          if (r.isPublic === false) return;
+          const ageMs = now - (r.updatedAt || r.createdAt || 0);
+          if (ageMs > 30 * 60 * 1000) return;
+          candidates.push(r);
+        });
+      }
+
+      // Prefer same rule first, then newest rooms
+      candidates.sort((a, b) => {
+        const aSame = a.rule === selectedRule ? 1 : 0;
+        const bSame = b.rule === selectedRule ? 1 : 0;
+        if (aSame !== bSame) return bSame - aSame;
+        return (b.createdAt || 0) - (a.createdAt || 0);
+      });
+
+      for (const cand of candidates) {
+        const roomRef = ref(db, `rooms/${cand.roomId}`);
+        const txResult = await runTransaction(roomRef, (current: OnlineRoomData | null) => {
+          if (!current) return undefined;
+          if (current.status !== 'WAITING' || !current.host?.connected) return undefined;
+          if (current.guest && current.guest.id !== playerId && current.guest.connected) {
+            return undefined;
+          }
+          return {
+            ...current,
+            updatedAt: Date.now(),
+            guest: buildPlayerPayload(),
+          };
+        });
+
+        if (txResult.committed) {
+          setMyRole('guest');
+          setActiveRoomId(cand.roomId);
+          setRoomData(txResult.snapshot.val() as OnlineRoomData);
+          setQuickStatus(null);
+          sound.playUpgrade();
+          return;
+        }
+      }
+
+      // No open rooms found -> create a public quick-match room automatically and wait
+      setQuickStatus('新規公開ルームを作成して対戦相手を待機中...');
+      const created = await createRoomWithCode(true);
+      if (!created) {
+        setErrorMsg('クイック参加用ルームの作成に失敗しました。もう一度お試しください。');
+        setQuickStatus(null);
+        return;
+      }
+
+      setMyRole('host');
+      setActiveRoomId(created.roomId);
+      setRoomData(created);
+      setQuickStatus(null);
+      sound.playUpgrade();
+    } catch (err) {
+      setQuickStatus(null);
+      setErrorMsg(
+        `クイック参加に失敗しました: ${err instanceof Error ? err.message : ''}`
       );
     } finally {
       setBusy(false);
@@ -434,142 +531,184 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
         )}
 
         {!activeRoomId || !roomData ? (
-          /* CREATE / JOIN VIEW */
-          <div className="grid grid-cols-12 gap-4 flex-1 min-h-0">
-            {/* Left: Create Room */}
-            <div className="col-span-6 bg-[#E7EDF2] border-2 border-[#3E4856] rounded-2xl p-4 flex flex-col justify-between shadow-[0_2px_0_#BAC4CF]">
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <PlusCircle className="w-5 h-5 text-[#B45309]" />
-                    <h2 className="text-base font-extrabold text-[#0F172A]">
-                      ルーム作成（ホスト）
-                    </h2>
-                  </div>
-                  <span className="text-[11px] font-bold text-[#475569]">CREATE ROOM</span>
+          /* QUICK MATCH BANNER + CREATE / JOIN SPLIT */
+          <div className="flex flex-col gap-2.5 flex-1 min-h-0">
+            {/* Quick Match Bar */}
+            <div className="bg-white border-2 border-[#3E4856] rounded-2xl px-4 py-2.5 flex items-center justify-between gap-4 shrink-0 shadow-[0_2px_0_#BAC4CF]">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#FCE09B] border-2 border-[#3E4856] flex items-center justify-center shrink-0">
+                  <Zap className="w-5 h-5 text-[#B45309]" />
                 </div>
-
-                {/* Player Name */}
-                <label className="block mb-2.5">
-                  <span className="text-[11px] font-bold text-[#475569] block mb-1">
-                    プレイヤー名
-                  </span>
-                  <input
-                    type="text"
-                    maxLength={12}
-                    value={playerName}
-                    onChange={(e) => setPlayerName(e.target.value)}
-                    placeholder="渋にゃん司令官"
-                    className="w-full bg-white border-2 border-[#3E4856] rounded-xl px-3 py-1.5 text-sm font-bold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
-                  />
-                </label>
-
-                {/* Rule Selection */}
-                <div className="mb-2">
-                  <span className="text-[11px] font-bold text-[#475569] block mb-1.5">
-                    対戦ルールを選択
-                  </span>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sound.playClick();
-                        setSelectedRule('UPGRADED');
-                      }}
-                      className={`rounded-xl border-2 border-[#3E4856] p-2.5 text-left cursor-pointer transition-all ${
-                        selectedRule === 'UPGRADED'
-                          ? 'bg-[#FCE09B] shadow-[0_2px_0_#C49D52]'
-                          : 'bg-white hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#0F172A]">
-                        <Sparkles className="w-3.5 h-3.5 text-[#B45309]" />
-                        育成反映
-                      </div>
-                      <div className="text-[10px] font-semibold text-[#475569] mt-0.5">
-                        自分の強化Lvで勝負
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sound.playClick();
-                        setSelectedRule('FAIR');
-                      }}
-                      className={`rounded-xl border-2 border-[#3E4856] p-2.5 text-left cursor-pointer transition-all ${
-                        selectedRule === 'FAIR'
-                          ? 'bg-[#BAE6FD] shadow-[0_2px_0_#38BDF8]'
-                          : 'bg-white hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#0F172A]">
-                        <Scale className="w-3.5 h-3.5 text-[#0284C7]" />
-                        レベル統一
-                      </div>
-                      <div className="text-[10px] font-semibold text-[#475569] mt-0.5">
-                        フェアモード（全員Lv.5）
-                      </div>
-                    </button>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-extrabold text-[#0F172A]">
+                      クイック参加 / QUICK MATCH
+                    </h2>
+                    {quickStatus && (
+                      <span className="text-[11px] font-bold text-[#0284C7]">{quickStatus}</span>
+                    )}
                   </div>
+                  <p className="text-[11px] text-[#475569] truncate">
+                    空いている公開ルームへ即座にマッチング（見つからない場合は自動で待機ルームを作成します）
+                  </p>
                 </div>
               </div>
 
               <button
                 type="button"
                 disabled={busy}
-                onClick={handleCreateRoom}
-                className="shibu-cta w-full rounded-xl py-3 font-extrabold text-sm cursor-pointer disabled:opacity-60"
+                onClick={handleQuickMatch}
+                className="shibu-cta rounded-xl px-5 py-2 text-sm font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-60"
               >
-                {busy ? '作成中...' : '4桁コードを発行してルーム作成'}
+                <Zap className="w-4 h-4" />
+                <span>{busy ? 'マッチング中...' : 'クイック参加'}</span>
               </button>
             </div>
 
-            {/* Right: Join Room */}
-            <div className="col-span-6 bg-[#E7EDF2] border-2 border-[#3E4856] rounded-2xl p-4 flex flex-col justify-between shadow-[0_2px_0_#BAC4CF]">
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <UserPlus className="w-5 h-5 text-[#0284C7]" />
-                    <h2 className="text-base font-extrabold text-[#0F172A]">
-                      ルーム参加（ゲスト）
-                    </h2>
+            <div className="grid grid-cols-12 gap-4 flex-1 min-h-0">
+              {/* Left: Create Room */}
+              <div className="col-span-6 bg-[#E7EDF2] border-2 border-[#3E4856] rounded-2xl p-3.5 flex flex-col justify-between shadow-[0_2px_0_#BAC4CF]">
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <div className="flex items-center gap-2">
+                      <PlusCircle className="w-4.5 h-4.5 text-[#B45309]" />
+                      <h2 className="text-sm font-extrabold text-[#0F172A]">
+                        ルーム作成（ホスト）
+                      </h2>
+                    </div>
+                    <label className="flex items-center gap-1.5 text-[11px] font-bold text-[#334155] cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={isPrivateRoom}
+                        onChange={(e) => setIsPrivateRoom(e.target.checked)}
+                        className="accent-[#3E4856] w-3.5 h-3.5"
+                      />
+                      フレンド限定
+                    </label>
                   </div>
-                  <span className="text-[11px] font-bold text-[#475569]">JOIN ROOM</span>
+
+                  {/* Player Name */}
+                  <label className="block mb-2">
+                    <span className="text-[11px] font-bold text-[#475569] block mb-1">
+                      プレイヤー名
+                    </span>
+                    <input
+                      type="text"
+                      maxLength={12}
+                      value={playerName}
+                      onChange={(e) => setPlayerName(e.target.value)}
+                      placeholder="渋にゃん司令官"
+                      className="w-full bg-white border-2 border-[#3E4856] rounded-xl px-3 py-1 text-sm font-bold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
+                    />
+                  </label>
+
+                  {/* Rule Selection */}
+                  <div>
+                    <span className="text-[11px] font-bold text-[#475569] block mb-1">
+                      対戦ルールを選択
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          setSelectedRule('UPGRADED');
+                        }}
+                        className={`rounded-xl border-2 border-[#3E4856] p-2 text-left cursor-pointer transition-all ${
+                          selectedRule === 'UPGRADED'
+                            ? 'bg-[#FCE09B] shadow-[0_2px_0_#C49D52]'
+                            : 'bg-white hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#0F172A]">
+                          <Sparkles className="w-3.5 h-3.5 text-[#B45309]" />
+                          育成反映
+                        </div>
+                        <div className="text-[10px] font-semibold text-[#475569] mt-0.5">
+                          自分の強化Lvで勝負
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          setSelectedRule('FAIR');
+                        }}
+                        className={`rounded-xl border-2 border-[#3E4856] p-2 text-left cursor-pointer transition-all ${
+                          selectedRule === 'FAIR'
+                            ? 'bg-[#BAE6FD] shadow-[0_2px_0_#38BDF8]'
+                            : 'bg-white hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#0F172A]">
+                          <Scale className="w-3.5 h-3.5 text-[#0284C7]" />
+                          レベル統一
+                        </div>
+                        <div className="text-[10px] font-semibold text-[#475569] mt-0.5">
+                          フェアモード（全員Lv.10）
+                        </div>
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
-                <p className="text-xs text-[#334155] mb-3 leading-relaxed">
-                  ホストから共有された4桁の数字コードを入力して対戦ルームに参加します。
-                </p>
-
-                <label className="block mb-2">
-                  <span className="text-[11px] font-bold text-[#475569] block mb-1.5">
-                    4桁のルームコード
-                  </span>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={4}
-                    value={joinCode}
-                    onChange={(e) => setJoinCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                    placeholder="0000"
-                    className="w-full bg-white border-2 border-[#3E4856] rounded-2xl px-4 py-3 font-num text-3xl font-extrabold text-center tracking-[0.45em] text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
-                  />
-                </label>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleCreateRoom}
+                  className="shibu-cta w-full rounded-xl py-2.5 font-extrabold text-sm cursor-pointer disabled:opacity-60"
+                >
+                  {busy ? '作成中...' : '4桁コードを発行してルーム作成'}
+                </button>
               </div>
 
-              <button
-                type="button"
-                disabled={busy || joinCode.length !== 4}
-                onClick={handleJoinRoom}
-                className={`w-full rounded-xl py-3 border-2 border-[#3E4856] font-extrabold text-sm transition-all ${
-                  joinCode.length === 4 && !busy
-                    ? 'bg-[#38BDF8] text-[#0F172A] shadow-[0_3px_0_#0284C7] hover:brightness-105 cursor-pointer'
-                    : 'bg-slate-200 text-slate-500 cursor-not-allowed'
-                }`}
-              >
-                {busy ? '接続中...' : 'ルームに参加する / JOIN ROOM'}
-              </button>
+              {/* Right: Join Room */}
+              <div className="col-span-6 bg-[#E7EDF2] border-2 border-[#3E4856] rounded-2xl p-3.5 flex flex-col justify-between shadow-[0_2px_0_#BAC4CF]">
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <div className="flex items-center gap-2">
+                      <UserPlus className="w-4.5 h-4.5 text-[#0284C7]" />
+                      <h2 className="text-sm font-extrabold text-[#0F172A]">
+                        ルーム参加（コード入力）
+                      </h2>
+                    </div>
+                    <span className="text-[11px] font-bold text-[#475569]">JOIN ROOM</span>
+                  </div>
+
+                  <p className="text-xs text-[#334155] mb-2.5 leading-relaxed">
+                    ホストから共有された4桁の数字コードを入力して対戦ルームに参加します。
+                  </p>
+
+                  <label className="block mb-2">
+                    <span className="text-[11px] font-bold text-[#475569] block mb-1">
+                      4桁のルームコード
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={4}
+                      value={joinCode}
+                      onChange={(e) => setJoinCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                      placeholder="0000"
+                      className="w-full bg-white border-2 border-[#3E4856] rounded-2xl px-4 py-2.5 font-num text-3xl font-extrabold text-center tracking-[0.45em] text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                    />
+                  </label>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={busy || joinCode.length !== 4}
+                  onClick={handleJoinRoom}
+                  className={`w-full rounded-xl py-2.5 border-2 border-[#3E4856] font-extrabold text-sm transition-all ${
+                    joinCode.length === 4 && !busy
+                      ? 'bg-[#38BDF8] text-[#0F172A] shadow-[0_3px_0_#0284C7] hover:brightness-105 cursor-pointer'
+                      : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                  }`}
+                >
+                  {busy ? '接続中...' : 'コードで参加する / JOIN ROOM'}
+                </button>
+              </div>
             </div>
           </div>
         ) : (

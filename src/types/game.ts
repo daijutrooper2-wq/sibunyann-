@@ -30,6 +30,7 @@ export interface OnlineRoomData {
   roomId: string;
   rule: OnlineRule;
   fairMode: boolean;
+  isPublic?: boolean;
   status: RoomStatus;
   createdAt: number;
   updatedAt: number;
