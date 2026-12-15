@@ -321,10 +321,14 @@ export const StageSelectView: React.FC<{
                   sound.playClick();
                   setSelectedId(st.id);
                 }}
-                className={`rounded-xl border-2 border-[#3E4856] px-3.5 py-2.5 text-left cursor-pointer transition-all flex items-center justify-between shrink-0 ${
+                className={`rounded-xl border-2 px-3.5 py-2.5 text-left cursor-pointer transition-all flex items-center justify-between shrink-0 ${
                   active
-                    ? 'bg-[#FCE09B] shadow-[0_2px_0_#C49D52]'
-                    : 'bg-[#E7EDF2] hover:bg-[#DCE5EC]'
+                    ? st.isExtreme
+                      ? 'bg-[#FECACA] border-[#991B1B] shadow-[0_2px_0_#991B1B]'
+                      : 'bg-[#FCE09B] border-[#3E4856] shadow-[0_2px_0_#C49D52]'
+                    : st.isExtreme
+                    ? 'bg-[#FFF1F2] border-[#DC2626] hover:bg-[#FFE4E6]'
+                    : 'bg-[#E7EDF2] border-[#3E4856] hover:bg-[#DCE5EC]'
                 }`}
               >
                 <div className="min-w-0">
@@ -337,8 +341,17 @@ export const StageSelectView: React.FC<{
                         ゾンビ襲来
                       </span>
                     )}
+                    {st.isExtreme && (
+                      <span className="text-[10px] font-extrabold text-[#DC2626] shrink-0">
+                        ゲキムズ
+                      </span>
+                    )}
                   </div>
-                  <div className="text-[11px] font-semibold text-[#475569] mt-0.5">
+                  <div
+                    className={`text-[11px] font-semibold mt-0.5 ${
+                      st.isExtreme ? 'text-[#991B1B] font-bold' : 'text-[#475569]'
+                    }`}
+                  >
                     {st.prefecture} · {st.difficulty}
                   </div>
                 </div>
@@ -358,12 +371,21 @@ export const StageSelectView: React.FC<{
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 mb-0.5">
-                  <span className="text-[11px] font-bold text-[#475569] tracking-wider">
+                  <span
+                    className={`text-[11px] font-bold tracking-wider ${
+                      selectedStage.isExtreme ? 'text-[#DC2626]' : 'text-[#475569]'
+                    }`}
+                  >
                     {selectedStage.englishTitle}
                   </span>
                   {selectedStage.isZombieOutbreak && (
                     <span className="text-[11px] font-extrabold text-[#6D28D9]">
                       · ゾンビ襲来イベント中
+                    </span>
+                  )}
+                  {selectedStage.isExtreme && (
+                    <span className="text-[11px] font-extrabold text-[#DC2626]">
+                      · 超育成必須
                     </span>
                   )}
                 </div>
@@ -373,12 +395,17 @@ export const StageSelectView: React.FC<{
                 <p className="text-xs text-[#334155] leading-snug mt-1">
                   {selectedStage.subtitle}
                 </p>
+                {selectedStage.recommendedNote && (
+                  <p className="text-[11px] font-extrabold text-[#B91C1C] mt-1">
+                    {selectedStage.recommendedNote}
+                  </p>
+                )}
               </div>
 
               {/* Appearing Enemies Preview */}
               <div className="bg-white/80 border border-[#CBD5E1] rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 shrink-0">
-                {uniqueEnemyIds.slice(0, 3).map((eid) => (
-                  <EnemySprite key={eid} enemyId={eid} size={34} />
+                {uniqueEnemyIds.slice(0, 4).map((eid) => (
+                  <EnemySprite key={eid} enemyId={eid} size={32} />
                 ))}
               </div>
             </div>

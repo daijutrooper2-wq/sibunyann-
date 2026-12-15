@@ -239,6 +239,31 @@ export const EnemySprite: React.FC<EnemySpriteProps> = ({
             <path d="M22 56 Q34 50 48 58" fill="none" stroke="#1E293B" strokeWidth="3.2" strokeLinecap="round" />
           </g>
         );
+      case 'crimson_buta_king':
+        return (
+          <g>
+            {/* Armored Crimson Boar King with Golden Crown */}
+            <ellipse cx="42" cy="47" rx="28" ry="21" fill="#DC2626" stroke="#450A0A" strokeWidth="3.8" />
+            <polygon points="30,27 36,14 42,24 48,14 54,27" fill="#FACC15" stroke="#78350F" strokeWidth="2.4" strokeLinejoin="round" />
+            <ellipse cx="20" cy="48" rx="8" ry="10" fill="#FCA5A5" stroke="#450A0A" strokeWidth="2.8" />
+            <path d="M16 55 L8 46 L19 50 Z" fill="#FEF08A" stroke="#450A0A" strokeWidth="2" />
+            <line x1="27" y1="36" x2="39" y2="40" stroke="#1E293B" strokeWidth="3.2" strokeLinecap="round" />
+            <circle cx="33" cy="42" r="3" fill="#FEF08A" />
+          </g>
+        );
+      case 'abyss_bunbun':
+        return (
+          <g>
+            {/* Abyss Awakened Demon Bunbun */}
+            <path d="M46 28 L78 10 L70 46 Z" fill="#4C1D95" stroke="#0F172A" strokeWidth="3.2" />
+            <path d="M22 24 L14 8 L30 19 Z" fill="#F43F5E" stroke="#0F172A" strokeWidth="2.6" />
+            <path d="M56 22 L64 7 L49 18 Z" fill="#F43F5E" stroke="#0F172A" strokeWidth="2.6" />
+            <circle cx="42" cy="46" r="27" fill="#1E1B4B" stroke="#F43F5E" strokeWidth="3.8" />
+            <line x1="24" y1="36" x2="38" y2="42" stroke="#FDA4AF" strokeWidth="3.5" strokeLinecap="round" />
+            <circle cx="31" cy="46" r="3.6" fill="#EF4444" />
+            <path d="M20 57 Q34 50 50 58" fill="none" stroke="#FDA4AF" strokeWidth="3.2" strokeLinecap="round" />
+          </g>
+        );
       case 'wanko':
       default:
         return (

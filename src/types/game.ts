@@ -107,6 +107,8 @@ export interface StageData {
   englishTitle: string;
   subtitle: string;
   isZombieOutbreak?: boolean;
+  isExtreme?: boolean;
+  recommendedNote?: string;
   castleHp: number;
   rewardXp: number;
   rewardCatFood: number;
