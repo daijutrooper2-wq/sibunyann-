@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronRight, Ticket, Undo2 } from 'lucide-react';
+import { ChevronRight, RefreshCw, Ticket, Undo2 } from 'lucide-react';
 import { MESSAGE_NOTIFICATIONS, MISSIONS } from '../data/gameData';
 import { GameSaveState, ScreenView } from '../types/game';
 import { sound } from '../utils/sound';
@@ -21,6 +21,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 }) => {
   const [msgIndex, setMsgIndex] = useState(0);
   const [catQuote, setCatQuote] = useState<string | null>(null);
+  const [updating, setUpdating] = useState(false);
   const [layoutMetrics, setLayoutMetrics] = useState(() => ({
     scale: 1,
     stageW: BASE_DESIGN_W,
@@ -85,6 +86,27 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       '働きネコのレベル上げを忘れるなニャ！',
     ];
     setCatQuote(quotes[Math.floor(Math.random() * quotes.length)]);
+  };
+
+  const handleAppUpdate = async () => {
+    if (updating) return;
+    sound.playClick();
+    setUpdating(true);
+    try {
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.update().catch(() => {})));
+      }
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k).catch(() => false)));
+      }
+    } catch {
+      // ignore cache/SW errors and proceed to reload
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.set('v', String(Date.now()));
+    window.location.replace(url.toString());
   };
 
   return (
@@ -369,19 +391,32 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
         {/* BOTTOM BAR ROW */}
         <footer className="relative z-10 flex items-center justify-between gap-2 shrink-0">
-          {/* Bottom-Left: 戻る / BACK [←] */}
-          <button
-            type="button"
-            onClick={() => handleNav('TITLE')}
-            className="flex items-center gap-2 group cursor-pointer py-1 pr-2 rounded-xl hover:bg-white/50 transition-colors"
-          >
-            <span className="shibu-btn w-9 h-9 rounded-full flex items-center justify-center">
-              <Undo2 className="w-4.5 h-4.5 text-[#3E4856]" strokeWidth={2.2} />
-            </span>
-            <span className="text-sm font-bold text-[#1E293B]">
-              戻る <span className="font-semibold text-[#475569]">/ BACK [←]</span>
-            </span>
-          </button>
+          {/* Bottom-Left: 戻る / BACK [←] & Compact Update Button */}
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => handleNav('TITLE')}
+              className="flex items-center gap-2 group cursor-pointer py-1 pr-2 rounded-xl hover:bg-white/50 transition-colors"
+            >
+              <span className="shibu-btn w-9 h-9 rounded-full flex items-center justify-center">
+                <Undo2 className="w-4.5 h-4.5 text-[#3E4856]" strokeWidth={2.2} />
+              </span>
+              <span className="text-sm font-bold text-[#1E293B]">
+                戻る <span className="font-semibold text-[#475569]">/ BACK [←]</span>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleAppUpdate}
+              disabled={updating}
+              title="キャッシュをクリアして最新バージョンに更新"
+              className="shibu-btn rounded-lg px-2.5 py-1 flex items-center gap-1 text-[11px] font-bold text-[#334155] cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3 h-3 text-[#0284C7] ${updating ? 'animate-spin' : ''}`} />
+              <span>{updating ? '更新中...' : '最新に更新'}</span>
+            </button>
+          </div>
 
           {/* Bottom-Right: アイテムショップ / ITEM SHOP & ネコカン / CURRENCY */}
           <div className="flex items-center gap-2.5">
