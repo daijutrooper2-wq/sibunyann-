@@ -267,3 +267,43 @@ export const EnemySprite: React.FC<EnemySpriteProps> = ({
     </svg>
   );
 };
+
+export const GamatotoSprite: React.FC<{
+  size?: number;
+  className?: string;
+  isExploring?: boolean;
+}> = ({ size = 64, className = '', isExploring = false }) => {
+  const stroke = '#2D3748';
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 84 84"
+      className={`${className} ${isExploring ? 'animate-float-slow' : ''}`}
+      aria-hidden="true"
+    >
+      {/* Explorer Backpack */}
+      <rect x="52" y="38" width="16" height="24" rx="5" fill="#92400E" stroke={stroke} strokeWidth="2.8" />
+      {/* Stubby legs */}
+      <line x1="31" y1="67" x2="29" y2="77" stroke={stroke} strokeWidth="3.5" strokeLinecap="round" />
+      <line x1="51" y1="67" x2="53" y2="77" stroke={stroke} strokeWidth="3.5" strokeLinecap="round" />
+      {/* Cat head/body */}
+      <circle cx="40" cy="47" r="22" fill="#FFFFFF" stroke={stroke} strokeWidth="3.5" />
+      {/* Ears peeking under helmet */}
+      <polygon points="22,32 18,16 32,25" fill="#FFFFFF" stroke={stroke} strokeWidth="3" strokeLinejoin="round" />
+      <polygon points="58,32 62,16 48,25" fill="#FFFFFF" stroke={stroke} strokeWidth="3" strokeLinejoin="round" />
+      {/* Explorer Pith Helmet */}
+      <path d="M18 33 Q40 13 62 33 Z" fill="#FBBF24" stroke={stroke} strokeWidth="3" strokeLinejoin="round" />
+      <ellipse cx="40" cy="33" rx="25" ry="5" fill="#F59E0B" stroke={stroke} strokeWidth="2.8" />
+      {/* Headlamp */}
+      <circle cx="38" cy="24" r="5" fill="#FEF08A" stroke={stroke} strokeWidth="2.2" />
+      {/* Cool Shibunyan sunglasses */}
+      <rect x="25" y="40" width="12" height="7" rx="2" fill="#1E293B" />
+      <rect x="41" y="40" width="12" height="7" rx="2" fill="#1E293B" />
+      <line x1="37" y1="43" x2="41" y2="43" stroke="#1E293B" strokeWidth="2.2" />
+      {/* Smirk & Scarf */}
+      <path d="M35 53 Q40 56 45 52" fill="none" stroke={stroke} strokeWidth="2.3" strokeLinecap="round" />
+      <path d="M24 62 Q40 67 56 62 L52 68 Q40 72 28 68 Z" fill="#EF4444" stroke={stroke} strokeWidth="2" />
+    </svg>
+  );
+};

@@ -19,7 +19,17 @@ import { HomeScreen } from './components/HomeScreen';
 import { OnlineBattleScreen } from './components/OnlineBattleScreen';
 import { OnlineLobbyScreen } from './components/OnlineLobbyScreen';
 import { TitleScreen } from './components/TitleScreen';
-import { CAT_UNITS, INITIAL_SAVE_STATE, MISSIONS, STAGES } from './data/gameData';
+import {
+  CAT_UNITS,
+  GAMATOTO_AREAS,
+  GAMATOTO_HELPER_POOL,
+  GAMATOTO_STORIES,
+  getCaptainNextXp,
+  INITIAL_SAVE_STATE,
+  MISSIONS,
+  SHOP_ITEMS,
+  STAGES,
+} from './data/gameData';
 import {
   BattleMode,
   GameSaveState,
@@ -37,7 +47,15 @@ export default function App() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
-        return { ...INITIAL_SAVE_STATE, ...JSON.parse(raw) };
+        const parsed = JSON.parse(raw) as Partial<GameSaveState>;
+        return {
+          ...INITIAL_SAVE_STATE,
+          ...parsed,
+          gamatoto: {
+            ...INITIAL_SAVE_STATE.gamatoto,
+            ...(parsed.gamatoto ?? {}),
+          },
+        };
       }
     } catch {
       // ignore storage errors
@@ -239,28 +257,188 @@ export default function App() {
     });
   };
 
-  const handleStartExpedition = (areaName: string) => {
+  const handleStartExpedition = (areaId: string) => {
+    const area = GAMATOTO_AREAS.find((a) => a.id === areaId) ?? GAMATOTO_AREAS[0];
+    const now = Date.now();
     setSave((prev) => ({
       ...prev,
       gamatoto: {
         ...prev.gamatoto,
         isExpeditionActive: true,
-        endTimeMs: Date.now() + 10000,
-        areaName,
+        startTimeMs: now,
+        endTimeMs: now + area.durationSec * 1000,
+        areaId: area.id,
+        areaName: area.name,
+        lastReward: null,
       },
     }));
   };
 
   const handleClaimExpedition = () => {
+    setSave((prev) => {
+      const area =
+        GAMATOTO_AREAS.find(
+          (a) => a.id === prev.gamatoto.areaId || a.name === prev.gamatoto.areaName
+        ) ?? GAMATOTO_AREAS[0];
+
+      const currentHelpers = prev.gamatoto.helpers ?? [];
+      const currentCapLv = prev.gamatoto.captainLevel ?? 1;
+      const currentCapXp = prev.gamatoto.captainXp ?? 0;
+
+      const xpBonusPct =
+        currentHelpers
+          .filter((h) => h.bonusType === 'XP')
+          .reduce((sum, h) => sum + h.bonusPct, 0) +
+        (currentCapLv - 1) * 10;
+      const cfBonusPct =
+        currentHelpers
+          .filter((h) => h.bonusType === 'CATFOOD')
+          .reduce((sum, h) => sum + h.bonusPct, 0) +
+        (currentCapLv - 1) * 5;
+      const itemBonusPct = currentHelpers
+        .filter((h) => h.bonusType === 'ITEM')
+        .reduce((sum, h) => sum + h.bonusPct, 0);
+
+      const rollFactor = 0.92 + Math.random() * 0.28;
+      const xpEarned = Math.round(area.baseXp * (1 + xpBonusPct / 100) * rollFactor);
+      const catFoodEarned = Math.max(
+        1,
+        Math.round(area.baseCatFood * (1 + cfBonusPct / 100) * (0.9 + Math.random() * 0.25))
+      );
+
+      // Item drop roll
+      const droppedItems: { id: ShopItem['id']; name: string }[] = [];
+      const nextItems = { ...prev.items };
+      const itemChance = Math.min(
+        0.85,
+        0.3 + itemBonusPct / 100 + (area.durationSec >= 60 ? 0.14 : 0)
+      );
+      if (area.possibleItems.length > 0 && Math.random() < itemChance) {
+        const pickedId =
+          area.possibleItems[Math.floor(Math.random() * area.possibleItems.length)];
+        const itemDef = SHOP_ITEMS.find((it) => it.id === pickedId);
+        if (itemDef) {
+          nextItems[pickedId] = (nextItems[pickedId] ?? 0) + 1;
+          droppedItems.push({ id: pickedId, name: itemDef.name });
+        }
+      }
+
+      // Ticket rolls
+      const normalTicketsEarned =
+        Math.random() < area.ticketChance + itemBonusPct / 200 ? 1 : 0;
+      const rareTicketsEarned =
+        Math.random() < area.rareTicketChance + itemBonusPct / 400 ? 1 : 0;
+
+      // Helper scout roll
+      let nextHelpers = [...currentHelpers];
+      let foundHelper: (typeof GAMATOTO_HELPER_POOL)[number] | null = null;
+      let dismissedHelperXp = 0;
+
+      if (Math.random() < area.helperChance) {
+        const rarityRoll = Math.random() + Math.min(0.35, (currentCapLv - 1) * 0.06);
+        const targetRarity =
+          rarityRoll > 1.12
+            ? '伝説'
+            : rarityRoll > 0.85
+            ? '達人'
+            : rarityRoll > 0.52
+            ? '熟練'
+            : '見習い';
+        const pool = GAMATOTO_HELPER_POOL.filter((h) => h.rarity === targetRarity);
+        const picked = pool[Math.floor(Math.random() * pool.length)] ?? GAMATOTO_HELPER_POOL[0];
+        foundHelper = {
+          ...picked,
+          id: `${picked.id}_${Date.now().toString(36)}`,
+        };
+
+        if (nextHelpers.length < 6) {
+          nextHelpers.push(foundHelper);
+        } else {
+          // Replace weakest helper if newly found one is stronger; otherwise convert to XP
+          let minIdx = 0;
+          nextHelpers.forEach((h, i) => {
+            if (h.bonusPct < nextHelpers[minIdx].bonusPct) minIdx = i;
+          });
+          if (foundHelper.bonusPct > nextHelpers[minIdx].bonusPct) {
+            nextHelpers[minIdx] = foundHelper;
+            dismissedHelperXp = 120;
+          } else {
+            dismissedHelperXp = 120;
+            foundHelper = null;
+          }
+        }
+      }
+
+      // Captain Level Up
+      const captainXpEarned = 35 + Math.round(area.durationSec * 1.1);
+      let nextCapLv = currentCapLv;
+      let nextCapXp = currentCapXp + captainXpEarned;
+      let leveledUp = false;
+      while (nextCapXp >= getCaptainNextXp(nextCapLv)) {
+        nextCapXp -= getCaptainNextXp(nextCapLv);
+        nextCapLv += 1;
+        leveledUp = true;
+      }
+
+      const storyLog =
+        GAMATOTO_STORIES[Math.floor(Math.random() * GAMATOTO_STORIES.length)];
+
+      return {
+        ...prev,
+        xp: prev.xp + xpEarned + dismissedHelperXp,
+        catFood: prev.catFood + catFoodEarned,
+        normalTickets: prev.normalTickets + normalTicketsEarned,
+        rareTickets: prev.rareTickets + rareTicketsEarned,
+        items: nextItems,
+        gamatoto: {
+          ...prev.gamatoto,
+          isExpeditionActive: false,
+          startTimeMs: null,
+          endTimeMs: null,
+          expeditionsCompleted: prev.gamatoto.expeditionsCompleted + 1,
+          captainLevel: nextCapLv,
+          captainXp: nextCapXp,
+          helpers: nextHelpers,
+          lastReward: {
+            areaName: area.name,
+            xpEarned,
+            catFoodEarned,
+            captainXpEarned,
+            leveledUp,
+            newCaptainLevel: nextCapLv,
+            droppedItems,
+            normalTicketsEarned,
+            rareTicketsEarned,
+            newHelper: foundHelper,
+            dismissedHelperXp,
+            storyLog,
+          },
+        },
+      };
+    });
+  };
+
+  const handleRetireGamatotoHelper = (index: number) => {
+    setSave((prev) => {
+      const helpers = prev.gamatoto.helpers ?? [];
+      if (!helpers[index]) return prev;
+      return {
+        ...prev,
+        xp: prev.xp + 120,
+        gamatoto: {
+          ...prev.gamatoto,
+          helpers: helpers.filter((_, i) => i !== index),
+        },
+      };
+    });
+  };
+
+  const handleClearGamatotoReward = () => {
     setSave((prev) => ({
       ...prev,
-      xp: prev.xp + 180,
-      catFood: prev.catFood + 12,
       gamatoto: {
         ...prev.gamatoto,
-        isExpeditionActive: false,
-        endTimeMs: null,
-        expeditionsCompleted: prev.gamatoto.expeditionsCompleted + 1,
+        lastReward: null,
       },
     }));
   };
@@ -452,6 +630,8 @@ export default function App() {
             save={save}
             onStartExpedition={handleStartExpedition}
             onClaimExpedition={handleClaimExpedition}
+            onRetireHelper={handleRetireGamatotoHelper}
+            onClearLastReward={handleClearGamatotoReward}
             onBack={() => setScreen('HOME')}
           />
         );

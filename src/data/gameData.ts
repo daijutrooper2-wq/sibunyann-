@@ -1,6 +1,8 @@
 import {
   CatUnitDef,
   EnemyUnitDef,
+  GamatotoAreaDef,
+  GamatotoHelper,
   GameSaveState,
   MessageNotification,
   MissionItem,
@@ -381,6 +383,91 @@ export const SHOP_ITEMS: ShopItem[] = [
   },
 ];
 
+export const GAMATOTO_AREAS: GamatotoAreaDef[] = [
+  {
+    id: 'shibuya_alley',
+    name: '渋谷・路地裏探索',
+    englishName: 'SHIBUYA BACKALLEY',
+    description: '手軽に短時間で回せる基本ルート。まずは隊員集めにも最適。',
+    durationSec: 10,
+    unlockCaptainLevel: 1,
+    baseXp: 180,
+    baseCatFood: 10,
+    possibleItems: ['speedUp'],
+    ticketChance: 0.12,
+    rareTicketChance: 0,
+    helperChance: 0.38,
+  },
+  {
+    id: 'shimokita_books',
+    name: '下北沢・古書店迷宮',
+    englishName: 'SHIMOKITA ARCHIVE',
+    description: '経験値の書やバトルアイテムが多く眠る迷宮スポット。',
+    durationSec: 30,
+    unlockCaptainLevel: 2,
+    baseXp: 460,
+    baseCatFood: 18,
+    possibleItems: ['speedUp', 'richCat', 'catCpu'],
+    ticketChance: 0.22,
+    rareTicketChance: 0.04,
+    helperChance: 0.45,
+  },
+  {
+    id: 'asakusa_shrine',
+    name: '浅草・地下秘密神社',
+    englishName: 'ASAKUSA SHRINE',
+    description: '御利益たっぷりのネコカンとにゃんチケを狙えるお宝エリア。',
+    durationSec: 60,
+    unlockCaptainLevel: 3,
+    baseXp: 820,
+    baseCatFood: 32,
+    possibleItems: ['richCat', 'catCpu', 'treasureRadar'],
+    ticketChance: 0.4,
+    rareTicketChance: 0.1,
+    helperChance: 0.52,
+  },
+  {
+    id: 'fuji_gold_cave',
+    name: '富士・黄金の秘境',
+    englishName: 'MT. FUJI GOLD CAVE',
+    description: '超希少なレアチケットや上級アイテムが眠る伝説の探検地！',
+    durationSec: 120,
+    unlockCaptainLevel: 5,
+    baseXp: 1650,
+    baseCatFood: 60,
+    possibleItems: ['speedUp', 'richCat', 'catCpu', 'treasureRadar'],
+    ticketChance: 0.55,
+    rareTicketChance: 0.24,
+    helperChance: 0.65,
+  },
+];
+
+export const GAMATOTO_HELPER_POOL: GamatotoHelper[] = [
+  { id: 'h_neko_1', name: '見習いタマ', rarity: '見習い', bonusType: 'XP', bonusPct: 8 },
+  { id: 'h_neko_2', name: '見習いシロ', rarity: '見習い', bonusType: 'CATFOOD', bonusPct: 8 },
+  { id: 'h_neko_3', name: '見習いクロ', rarity: '見習い', bonusType: 'ITEM', bonusPct: 6 },
+  { id: 'h_vet_1', name: '熟練トビ', rarity: '熟練', bonusType: 'XP', bonusPct: 16 },
+  { id: 'h_vet_2', name: '熟練コハク', rarity: '熟練', bonusType: 'CATFOOD', bonusPct: 16 },
+  { id: 'h_vet_3', name: '熟練モカ', rarity: '熟練', bonusType: 'ITEM', bonusPct: 12 },
+  { id: 'h_pro_1', name: '達人ジロウ', rarity: '達人', bonusType: 'XP', bonusPct: 26 },
+  { id: 'h_pro_2', name: '達人ユズ', rarity: '達人', bonusType: 'CATFOOD', bonusPct: 26 },
+  { id: 'h_leg_1', name: '伝説コバン', rarity: '伝説', bonusType: 'CATFOOD', bonusPct: 40 },
+  { id: 'h_leg_2', name: '伝説シブオ', rarity: '伝説', bonusType: 'XP', bonusPct: 40 },
+];
+
+export const GAMATOTO_STORIES: string[] = [
+  'ガマトト隊長が自販機の下から光る何かを発見した！',
+  '探検隊は熱いブラック珈琲で気合を入れ直した。',
+  '看板の裏に隠されていた秘密のへそくりを見つけた！',
+  '道端の野良わんことサングラス越しに無言の握手をした。',
+  '古い地図を解読し、近道の地下通路を突破した！',
+  '隊員の一人が大好物のマタタビを拾ってテンション最高潮！',
+  '落し物の小判を交番に届けてお礼のXPを受け取った。',
+  '謎の自動販売機から謎のチケットが転がり出てきた！',
+];
+
+export const getCaptainNextXp = (level: number) => 100 + (level - 1) * 75;
+
 export const INITIAL_SAVE_STATE: GameSaveState = {
   userRankBase: 205, // + initial 8 unit levels = 213 matching the reference screenshot!
   xp: 637,
@@ -418,9 +505,17 @@ export const INITIAL_SAVE_STATE: GameSaveState = {
   },
   gamatoto: {
     isExpeditionActive: false,
+    startTimeMs: null,
     endTimeMs: null,
+    areaId: 'shibuya_alley',
     areaName: '渋谷・路地裏探索',
     expeditionsCompleted: 0,
+    captainLevel: 1,
+    captainXp: 0,
+    helpers: [
+      { id: 'h_init_1', name: '見習いタマ', rarity: '見習い', bonusType: 'XP', bonusPct: 8 },
+    ],
+    lastReward: null,
   },
   cannonLevel: 1,
   walletLevel: 1,

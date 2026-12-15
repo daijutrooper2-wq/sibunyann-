@@ -140,11 +140,55 @@ export interface ShopItem {
   priceCatFood: number;
 }
 
+export interface GamatotoHelper {
+  id: string;
+  name: string;
+  rarity: '見習い' | '熟練' | '達人' | '伝説';
+  bonusType: 'XP' | 'CATFOOD' | 'ITEM';
+  bonusPct: number;
+}
+
+export interface GamatotoAreaDef {
+  id: string;
+  name: string;
+  englishName: string;
+  description: string;
+  durationSec: number;
+  unlockCaptainLevel: number;
+  baseXp: number;
+  baseCatFood: number;
+  possibleItems: ShopItem['id'][];
+  ticketChance: number;
+  rareTicketChance: number;
+  helperChance: number;
+}
+
+export interface GamatotoLastReward {
+  areaName: string;
+  xpEarned: number;
+  catFoodEarned: number;
+  captainXpEarned: number;
+  leveledUp: boolean;
+  newCaptainLevel: number;
+  droppedItems: { id: ShopItem['id']; name: string }[];
+  normalTicketsEarned: number;
+  rareTicketsEarned: number;
+  newHelper?: GamatotoHelper | null;
+  dismissedHelperXp?: number;
+  storyLog: string;
+}
+
 export interface GamatotoState {
   isExpeditionActive: boolean;
+  startTimeMs?: number | null;
   endTimeMs: number | null;
+  areaId?: string;
   areaName: string;
   expeditionsCompleted: number;
+  captainLevel?: number;
+  captainXp?: number;
+  helpers?: GamatotoHelper[];
+  lastReward?: GamatotoLastReward | null;
 }
 
 export interface GameSaveState {
