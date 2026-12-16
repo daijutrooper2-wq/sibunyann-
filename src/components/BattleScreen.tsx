@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FastForward, Pause, Play, RotateCcw, Shield, Zap } from 'lucide-react';
-import { CAT_UNITS, ENEMY_UNITS } from '../data/gameData';
-import { GameSaveState, StageData } from '../types/game';
+import { Cpu, FastForward, Lock, Pause, Play, RotateCcw, Shield, Sparkles, Zap } from 'lucide-react';
+import { CAT_UNITS, ENEMY_UNITS, getEnemyTraits } from '../data/gameData';
+import { GameSaveState, StageData, Trait } from '../types/game';
 import { sound } from '../utils/sound';
 import { CatSprite, EnemySprite } from './CatSprite';
 import { SlidableArena } from './SlidableArena';
@@ -14,8 +14,9 @@ interface BattleScreenProps {
     xpEarned: number;
     catFoodEarned: number;
     enemiesDefeated: number;
+    defeatedEnemyCounts: Record<string, number>;
   }) => void;
-  onExit: () => void;
+  onExit: (defeatedEnemyCounts: Record<string, number>) => void;
 }
 
 interface ActiveCat {
@@ -42,7 +43,7 @@ interface ActiveEnemy {
   atk: number;
   speed: number;
   range: number;
-  trait: string;
+  traits: Trait[];
   attackIntervalMs: number;
   attackCooldownMs: number;
   rewardMoney: number;
@@ -67,20 +68,26 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   onFinish,
   onExit,
 }) => {
+  const hasSpeedUp = save.activeBoosts.speedUp && save.items.speedUp > 0;
+  const hasRichCat = save.activeBoosts.richCat && save.items.richCat > 0;
+  const hasCatCpu = save.activeBoosts.catCpu && save.items.catCpu > 0;
+  const hasTreasureRadar = save.activeBoosts.treasureRadar && save.items.treasureRadar > 0;
+
   const [paused, setPaused] = useState(false);
-  const [speed2x, setSpeed2x] = useState(save.activeBoosts.speedUp);
+  const [speed2x, setSpeed2x] = useState(hasSpeedUp);
+  const [catCpuOn, setCatCpuOn] = useState(hasCatCpu);
   const [cannonLaserActive, setCannonLaserActive] = useState(false);
   const [outcome, setOutcome] = useState<'WON' | 'LOST' | null>(null);
 
   const walletBonus = Math.max(0, save.walletLevel - 1);
   const playerCastleMaxHp = 1000 + (save.userRankBase - 200) * 50 + walletBonus * 250;
   const baseMaxMoney = 800 + walletBonus * 140;
-  const initialMaxMoney = save.activeBoosts.richCat ? 3000 + walletBonus * 140 : baseMaxMoney;
+  const initialMaxMoney = hasRichCat ? baseMaxMoney + 7 * 320 : baseMaxMoney;
 
   const [hud, setHud] = useState({
-    money: save.activeBoosts.richCat ? 1500 : 120,
+    money: hasRichCat ? 1500 : 120,
     maxMoney: initialMaxMoney,
-    workerLevel: save.activeBoosts.richCat ? 8 : 1,
+    workerLevel: hasRichCat ? 8 : 1,
     playerHp: playerCastleMaxHp,
     enemyHp: stage.castleHp,
     cannonCharge: 0,
@@ -91,9 +98,9 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   });
 
   const stateRef = useRef({
-    money: save.activeBoosts.richCat ? 1500 : 120,
+    money: hasRichCat ? 1500 : 120,
     maxMoney: initialMaxMoney,
-    workerLevel: save.activeBoosts.richCat ? 8 : 1,
+    workerLevel: hasRichCat ? 8 : 1,
     playerHp: playerCastleMaxHp,
     enemyHp: stage.castleHp,
     cannonCharge: 25,
@@ -102,19 +109,24 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     enemies: [] as ActiveEnemy[],
     effects: [] as FloatingEffect[],
     elapsedMs: 0,
+    cpuTimerMs: 0,
     nextUid: 1,
     spawnedCounts: stage.waves.map(() => 0),
     enemiesDefeated: 0,
+    defeatedById: {} as Record<string, number>,
     finished: false,
   });
 
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
-  const speedRef = useRef(speed2x ? 2 : 1);
-  speedRef.current = speed2x ? 2 : 1;
+  const isSpeed2xActive = hasSpeedUp && speed2x;
+  const speedRef = useRef(isSpeed2xActive ? 2 : 1);
+  speedRef.current = isSpeed2xActive ? 2 : 1;
+  const catCpuOnRef = useRef(catCpuOn);
+  catCpuOnRef.current = catCpuOn;
 
   const deckDefs = save.deckIds
-    .map((id) => CAT_UNITS.find((c) => c.id === id))
+    .map((id) => CAT_UNITS.find((c) => c.id === id && !c.onlineOnly))
     .filter((c): c is NonNullable<typeof c> => Boolean(c));
 
   const workerUpgradeCost = (lvl: number) => (lvl >= 8 ? 0 : 120 + (lvl - 1) * 140);
@@ -134,7 +146,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     const s = stateRef.current;
     if (s.finished || pausedRef.current) return;
     const def = CAT_UNITS.find((c) => c.id === catId);
-    if (!def) return;
+    if (!def || def.onlineOnly) return;
     if ((s.cooldowns[catId] ?? 0) > 0) return;
     if (s.money < def.cost) return;
 
@@ -188,6 +200,19 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     });
   };
 
+  const actionsRef = useRef({
+    spawnCat,
+    handleUpgradeWorker,
+    handleFireCannon,
+    deckDefs,
+  });
+  actionsRef.current = {
+    spawnCat,
+    handleUpgradeWorker,
+    handleFireCannon,
+    deckDefs,
+  };
+
   useEffect(() => {
     let rafId = 0;
     let lastTime = performance.now();
@@ -230,7 +255,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
                 atk: edef.atk,
                 speed: edef.speed,
                 range: edef.range,
-                trait: edef.trait,
+                traits: getEnemyTraits(edef),
                 attackIntervalMs: edef.attackIntervalMs,
                 attackCooldownMs: 200,
                 rewardMoney: edef.rewardMoney,
@@ -241,6 +266,68 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
             s.spawnedCounts[idx] += 1;
           }
         });
+
+        // Cat CPU (ニャンピュータ) Auto-Battle Support
+        if (catCpuOnRef.current) {
+          s.cpuTimerMs += dt;
+          if (s.cpuTimerMs >= 240) {
+            s.cpuTimerMs = 0;
+
+            // 1. Fire Shibunyan Cannon when ready and enemies exist
+            if (s.cannonCharge >= 100 && s.enemies.length > 0) {
+              actionsRef.current.handleFireCannon();
+            }
+
+            // 2. Check danger near player base
+            const dangerNearBase = s.enemies.some((e) => e.x < LANE_LEFT + 220);
+
+            // 3. Upgrade Worker Cat when safe and economical
+            const wCost = workerUpgradeCost(s.workerLevel);
+            if (
+              !dangerNearBase &&
+              s.workerLevel < 8 &&
+              s.money >= wCost &&
+              (s.cats.length >= 2 ||
+                s.enemies.length === 0 ||
+                (s.workerLevel <= 3 && s.money >= wCost + 100))
+            ) {
+              actionsRef.current.handleUpgradeWorker();
+            }
+
+            // 4. Smart Unit Deployment
+            const readyUnits = actionsRef.current.deckDefs.filter(
+              (def) => (s.cooldowns[def.id] ?? 0) <= 0 && s.money >= def.cost
+            );
+            if (readyUnits.length > 0) {
+              if (dangerNearBase) {
+                const cheapest = [...readyUnits].sort((a, b) => a.cost - b.cost)[0];
+                actionsRef.current.spawnCat(cheapest.id);
+              } else {
+                const enemyTraits = new Set<string>();
+                s.enemies.forEach((e) => e.traits.forEach((t) => enemyTraits.add(t)));
+                let bestUnit = readyUnits[0];
+                let bestScore = -1;
+                readyUnits.forEach((def) => {
+                  let score = def.cost;
+                  if (def.strongAgainst && enemyTraits.has(def.strongAgainst)) {
+                    score += 400;
+                  }
+                  if (def.cost <= 225) {
+                    const activeCount = s.cats.filter((c) => c.defId === def.id).length;
+                    if (activeCount < 3) {
+                      score += 280;
+                    }
+                  }
+                  if (score > bestScore) {
+                    bestScore = score;
+                    bestUnit = def;
+                  }
+                });
+                actionsRef.current.spawnCat(bestUnit.id);
+              }
+            }
+          }
+        }
 
         // Update Cats
         s.cats.forEach((cat) => {
@@ -261,7 +348,9 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
               if (targets.length > 0) {
                 const hitList = cat.isArea ? targets : [targets[0]];
                 hitList.forEach((enemy) => {
-                  const isStrong = cat.strongAgainst && cat.strongAgainst === enemy.trait;
+                  const isStrong = Boolean(
+                    cat.strongAgainst && enemy.traits.includes(cat.strongAgainst as Trait)
+                  );
                   const dmg = isStrong ? Math.round(cat.atk * 1.8) : cat.atk;
                   enemy.hp -= dmg;
                   addEffect(enemy.x, `-${dmg}`, isStrong ? '#D97706' : '#0F172A');
@@ -315,6 +404,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
           defeated.forEach((e) => {
             s.money = Math.min(s.maxMoney, s.money + e.rewardMoney);
             s.enemiesDefeated += 1;
+            s.defeatedById[e.defId] = (s.defeatedById[e.defId] ?? 0) + 1;
             addEffect(e.x, `+${e.rewardMoney}円`, '#16A34A');
           });
         }
@@ -355,10 +445,13 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
 
   const nowTs = performance.now();
   const nextWorkerCost = workerUpgradeCost(hud.workerLevel);
-  const xpReward = stage.rewardXp;
-  const catFoodReward = save.clearedStageIds.includes(stage.id)
+  const xpReward = hasTreasureRadar ? Math.round(stage.rewardXp * 1.5) : stage.rewardXp;
+  const baseCatFoodReward = save.clearedStageIds.includes(stage.id)
     ? Math.floor(stage.rewardCatFood / 2)
     : stage.rewardCatFood;
+  const catFoodReward = hasTreasureRadar
+    ? Math.round(baseCatFoodReward * 1.5)
+    : baseCatFoodReward;
 
   return (
     <div className="w-full h-[100dvh] bg-[#E8EEF3] flex flex-col justify-between overflow-hidden select-none relative">
@@ -379,21 +472,62 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
 
           <button
             type="button"
+            disabled={!hasSpeedUp}
             onClick={() => {
+              if (!hasSpeedUp) return;
               sound.playClick();
               setSpeed2x((v) => !v);
             }}
-            className={`rounded-lg px-2.5 py-1 flex items-center gap-1 text-xs font-bold border-2 border-[#3E4856] cursor-pointer transition-colors ${
-              speed2x ? 'bg-[#F8C973] text-[#0F172A]' : 'bg-[#E7EDF2] text-[#334155]'
+            title={
+              hasSpeedUp
+                ? '戦闘スピード切り替え（2倍速 / 1倍速）'
+                : '出撃前に「スピードアップ」をONにすると使用可能'
+            }
+            className={`rounded-lg px-2.5 py-1 flex items-center gap-1 text-xs font-bold border-2 transition-colors ${
+              !hasSpeedUp
+                ? 'bg-slate-200 text-slate-400 border-[#94A3B8] opacity-75 cursor-not-allowed'
+                : isSpeed2xActive
+                ? 'bg-[#F8C973] text-[#0F172A] border-[#3E4856] cursor-pointer'
+                : 'bg-[#E7EDF2] text-[#334155] border-[#3E4856] cursor-pointer'
             }`}
           >
-            <FastForward className="w-3.5 h-3.5" />
+            {hasSpeedUp ? (
+              <FastForward className="w-3.5 h-3.5" />
+            ) : (
+              <Lock className="w-3 h-3" />
+            )}
             <span>2倍速</span>
           </button>
+
+          {hasCatCpu && (
+            <button
+              type="button"
+              onClick={() => {
+                sound.playClick();
+                setCatCpuOn((v) => !v);
+              }}
+              className={`rounded-lg px-2.5 py-1 flex items-center gap-1 text-xs font-bold border-2 border-[#3E4856] cursor-pointer transition-colors ${
+                catCpuOn ? 'bg-[#A7F3D0] text-[#0F172A]' : 'bg-[#E7EDF2] text-[#334155]'
+              }`}
+            >
+              <Cpu className="w-3.5 h-3.5" />
+              <span>CPU {catCpuOn ? 'ON' : 'OFF'}</span>
+            </button>
+          )}
 
           <div className="hidden sm:flex items-center gap-2 ml-2">
             <span className="text-xs font-extrabold text-[#1E293B]">{stage.title}</span>
             <span className="text-[11px] font-semibold text-[#64748B]">{stage.difficulty}</span>
+            {hasRichCat && (
+              <span className="text-[10px] font-extrabold text-[#B45309] bg-[#FEF3C7] border border-[#F59E0B] rounded px-1.5 py-0.5">
+                ネコボン
+              </span>
+            )}
+            {hasTreasureRadar && (
+              <span className="text-[10px] font-extrabold text-[#92400E] bg-[#FDE68A] border border-[#D97706] rounded px-1.5 py-0.5">
+                レーダー1.5x
+              </span>
+            )}
           </div>
         </div>
 
@@ -508,7 +642,16 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
 
         {/* Active Enemies */}
         {hud.enemies.map((enemy) => {
-          const pxSize = enemy.size === 'lg' ? 68 : enemy.size === 'md' ? 54 : 44;
+          const isFloating = enemy.traits.includes('FLOATING');
+          const pxSize = isFloating
+            ? enemy.size === 'lg'
+              ? 78
+              : 62
+            : enemy.size === 'lg'
+            ? 68
+            : enemy.size === 'md'
+            ? 54
+            : 44;
           return (
             <div
               key={enemy.uid}
@@ -640,7 +783,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
                 type="button"
                 onClick={() => {
                   sound.playClick();
-                  onExit();
+                  onExit({ ...stateRef.current.defeatedById });
                 }}
                 className="shibu-btn rounded-xl py-2 font-bold text-sm text-[#DC2626] cursor-pointer"
               >
@@ -670,14 +813,24 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
             </p>
 
             {outcome === 'WON' && (
-              <div className="bg-white border-2 border-[#CBD5E1] rounded-xl p-3 mb-4 grid grid-cols-2 gap-2 text-sm">
-                <div>
-                  <div className="text-[11px] text-[#64748B] font-semibold">獲得XP</div>
-                  <div className="font-num font-extrabold text-[#0F172A]">+{xpReward}</div>
-                </div>
-                <div>
-                  <div className="text-[11px] text-[#64748B] font-semibold">獲得ネコカン</div>
-                  <div className="font-num font-extrabold text-[#D97706]">+{catFoodReward}</div>
+              <div className="mb-4">
+                {hasTreasureRadar && (
+                  <div className="mb-2 bg-[#FEF3C7] border border-[#D97706] rounded-lg px-2.5 py-1 text-[11px] font-extrabold text-[#92400E] flex items-center justify-center gap-1">
+                    <Sparkles className="w-3.5 h-3.5 text-[#D97706]" />
+                    <span>トレジャーレーダー発動！報酬 1.5倍</span>
+                  </div>
+                )}
+                <div className="bg-white border-2 border-[#CBD5E1] rounded-xl p-3 grid grid-cols-2 gap-2 text-sm">
+                  <div>
+                    <div className="text-[11px] text-[#64748B] font-semibold">獲得XP</div>
+                    <div className="font-num font-extrabold text-[#0F172A]">
+                      +{xpReward.toLocaleString()}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-[#64748B] font-semibold">獲得ネコカン</div>
+                    <div className="font-num font-extrabold text-[#D97706]">+{catFoodReward}</div>
+                  </div>
                 </div>
               </div>
             )}
@@ -691,6 +844,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
                   xpEarned: outcome === 'WON' ? xpReward : Math.floor(xpReward * 0.15),
                   catFoodEarned: outcome === 'WON' ? catFoodReward : 0,
                   enemiesDefeated: stateRef.current.enemiesDefeated,
+                  defeatedEnemyCounts: { ...stateRef.current.defeatedById },
                 });
               }}
               className="shibu-cta w-full rounded-xl py-2.5 font-extrabold text-sm cursor-pointer"

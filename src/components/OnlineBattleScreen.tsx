@@ -9,7 +9,7 @@ import {
   remove,
   update,
 } from 'firebase/database';
-import { CAT_UNITS } from '../data/gameData';
+import { CAT_UNITS, ENEMY_UNITS, getOnlineDeckIds } from '../data/gameData';
 import { db } from '../firebase';
 import {
   GameSaveState,
@@ -119,7 +119,8 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
     battleStartedAtWall: Date.now(),
   });
 
-  const deckDefs = save.deckIds
+  const onlineDeckIds = getOnlineDeckIds(save);
+  const deckDefs = onlineDeckIds
     .map((id) => CAT_UNITS.find((c) => c.id === id))
     .filter((c): c is NonNullable<typeof c> => Boolean(c));
 
@@ -545,27 +546,33 @@ export const OnlineBattleScreen: React.FC<OnlineBattleScreenProps> = ({
         )}
 
         {/* Active Units */}
-        {hud.units.map((u) => (
-          <div
-            key={u.uid}
-            className="absolute bottom-[25%] -translate-x-1/2 z-10 pointer-events-none flex flex-col items-center"
-            style={{ left: `${(u.x / 1000) * 100}%` }}
-          >
-            <div className="w-8 h-1 bg-slate-300 rounded overflow-hidden mb-0.5 border border-slate-500">
-              <div
-                className={`h-full ${u.side === 'mine' ? 'bg-emerald-500' : 'bg-sky-500'}`}
-                style={{ width: `${Math.max(0, (u.hp / u.maxHp) * 100)}%` }}
-              />
+        {hud.units.map((u) => {
+          const def = CAT_UNITS.find((c) => c.id === u.defId);
+          const eDef = def?.enemySpriteId ? ENEMY_UNITS[def.enemySpriteId] : undefined;
+          const spriteSize =
+            eDef?.size === 'lg' ? 60 : eDef?.size === 'md' ? 52 : eDef?.size === 'sm' ? 42 : 46;
+          return (
+            <div
+              key={u.uid}
+              className="absolute bottom-[25%] -translate-x-1/2 z-10 pointer-events-none flex flex-col items-center"
+              style={{ left: `${(u.x / 1000) * 100}%` }}
+            >
+              <div className="w-8 h-1 bg-slate-300 rounded overflow-hidden mb-0.5 border border-slate-500">
+                <div
+                  className={`h-full ${u.side === 'mine' ? 'bg-emerald-500' : 'bg-sky-500'}`}
+                  style={{ width: `${Math.max(0, (u.hp / u.maxHp) * 100)}%` }}
+                />
+              </div>
+              <div className={u.side === 'enemy' ? '-scale-x-100' : ''}>
+                <CatSprite
+                  catId={u.defId}
+                  size={spriteSize}
+                  isAttacking={u.isAttackingUntil > nowTs}
+                />
+              </div>
             </div>
-            <div className={u.side === 'enemy' ? '-scale-x-100' : ''}>
-              <CatSprite
-                catId={u.defId}
-                size={46}
-                isAttacking={u.isAttackingUntil > nowTs}
-              />
-            </div>
-          </div>
-        ))}
+          );
+        })}
 
         {/* Effects */}
         {hud.effects.map((ef) => (

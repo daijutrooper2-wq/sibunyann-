@@ -134,12 +134,152 @@ export const CAT_UNITS: CatUnitDef[] = [
     isAreaAttack: true,
     upgradeCostBase: 600,
   },
+  // Online-only Playable Enemy Units (obtainable from Gacha)
+  {
+    id: 'enemy_wanko',
+    name: 'わんこ',
+    englishName: 'WANKO',
+    rarity: 'EX',
+    description: '渋にゃん軍団にまさかの電撃参戦した野良犬（※オンライン対戦専用）。低コストで大量展開できる。',
+    cost: 80,
+    cooldownSec: 2.0,
+    baseHp: 135,
+    baseAtk: 30,
+    speed: 58,
+    range: 44,
+    isAreaAttack: false,
+    upgradeCostBase: 140,
+    onlineOnly: true,
+    enemySpriteId: 'wanko',
+  },
+  {
+    id: 'enemy_snache',
+    name: 'にょろ',
+    englishName: 'SNACHE',
+    rarity: 'EX',
+    description: '素早い動きで相手前線をかき乱す白いヘビ型ユニット（※オンライン対戦専用）。',
+    cost: 120,
+    cooldownSec: 2.6,
+    baseHp: 175,
+    baseAtk: 42,
+    speed: 74,
+    range: 48,
+    isAreaAttack: false,
+    upgradeCostBase: 170,
+    onlineOnly: true,
+    enemySpriteId: 'snache',
+  },
+  {
+    id: 'enemy_zombie_wanko',
+    name: 'ゾンビわんこ',
+    englishName: 'ZOMBIE WANKO',
+    rarity: 'レア',
+    description: 'ブラック珈琲の飲みすぎで蘇ったタフな番犬（※オンライン対戦専用）。前線維持が得意。',
+    cost: 200,
+    cooldownSec: 3.3,
+    baseHp: 310,
+    baseAtk: 56,
+    speed: 58,
+    range: 48,
+    isAreaAttack: false,
+    upgradeCostBase: 240,
+    onlineOnly: true,
+    enemySpriteId: 'zombie_wanko',
+  },
+  {
+    id: 'enemy_red_buta',
+    name: 'あかぶた',
+    englishName: 'RED BUTA',
+    rarity: 'レア',
+    description: '強固な耐久力で敵の攻撃を受け止める突撃猪豚（※オンライン対戦専用）。範囲踏みつけが強力。',
+    cost: 340,
+    cooldownSec: 4.8,
+    baseHp: 620,
+    baseAtk: 74,
+    speed: 38,
+    range: 58,
+    isAreaAttack: true,
+    upgradeCostBase: 270,
+    onlineOnly: true,
+    enemySpriteId: 'red_buta',
+  },
+  {
+    id: 'enemy_zombie_kaba',
+    name: 'ゾンビカバ',
+    englishName: 'ZOMBIE KABA',
+    rarity: '激レア',
+    description: '水戸城跡から馳せ参じた重装甲ゾンビカバ（※オンライン対戦専用）。圧倒的体力の壁兼アタッカー。',
+    cost: 520,
+    cooldownSec: 6.5,
+    baseHp: 880,
+    baseAtk: 118,
+    speed: 34,
+    range: 68,
+    isAreaAttack: true,
+    upgradeCostBase: 340,
+    onlineOnly: true,
+    enemySpriteId: 'zombie_kaba',
+  },
+  {
+    id: 'enemy_bunbun_shibu',
+    name: '暴走DJブンブン',
+    englishName: 'DJ BUNBUN',
+    rarity: '激レア',
+    description: '空から爆音ビートを叩き込む強敵ボス（※オンライン対戦専用）。中距離の連続範囲殴りが驚異。',
+    cost: 760,
+    cooldownSec: 8.8,
+    baseHp: 680,
+    baseAtk: 215,
+    speed: 48,
+    range: 135,
+    isAreaAttack: true,
+    upgradeCostBase: 420,
+    onlineOnly: true,
+    enemySpriteId: 'bunbun_shibu',
+  },
+  {
+    id: 'enemy_crimson_buta_king',
+    name: '覇王レッドイノシシ',
+    englishName: 'CRIMSON BUTA KING',
+    rarity: '超激レア',
+    description: '黄金の王冠を頂く紅蓮の魔王豚（※オンライン対戦専用）。高体力かつ高速突進で戦線を粉砕する。',
+    cost: 1100,
+    cooldownSec: 12.5,
+    baseHp: 1320,
+    baseAtk: 310,
+    speed: 52,
+    range: 105,
+    isAreaAttack: true,
+    upgradeCostBase: 560,
+    onlineOnly: true,
+    enemySpriteId: 'crimson_buta_king',
+  },
+  {
+    id: 'enemy_abyss_bunbun',
+    name: '奈落の覚醒ブンブン',
+    englishName: 'ABYSS BUNBUN',
+    rarity: '超激レア',
+    description: '深淵の力を解放した究極の破壊神（※オンライン対戦専用）。規格外のステータスで全てを薙ぎ払う。',
+    cost: 1450,
+    cooldownSec: 16.0,
+    baseHp: 1420,
+    baseAtk: 460,
+    speed: 46,
+    range: 185,
+    isAreaAttack: true,
+    upgradeCostBase: 660,
+    onlineOnly: true,
+    enemySpriteId: 'abyss_bunbun',
+  },
 ];
 
 export const ENEMY_UNITS: Record<string, EnemyUnitDef> = {
   wanko: {
     id: 'wanko',
     name: 'わんこ',
+    englishName: 'WANKO',
+    description:
+      '「にゃんこ大戦争」をライバル視するごく普通の野良犬。単体の力は弱いが群れで押し寄せてくるので渋にゃんで迎え撃とう。',
     trait: 'NORMAL',
     hp: 110,
     atk: 16,
@@ -152,6 +292,9 @@ export const ENEMY_UNITS: Record<string, EnemyUnitDef> = {
   snache: {
     id: 'snache',
     name: 'にょろ',
+    englishName: 'SNACHE',
+    description:
+      '素早い動きと少し速めの攻撃回転が持ち味のヘビ型モブ。序盤の資金稼ぎにぴったりだが油断は禁物。',
     trait: 'NORMAL',
     hp: 165,
     atk: 26,
@@ -164,6 +307,9 @@ export const ENEMY_UNITS: Record<string, EnemyUnitDef> = {
   zombie_wanko: {
     id: 'zombie_wanko',
     name: 'ゾンビわんこ',
+    englishName: 'ZOMBIE WANKO',
+    description:
+      '夜更かしとブラック珈琲の飲みすぎで蘇った不死身の犬（自称）。ゾンビ属性なので盆栽にゃんの剪定バサミが大打撃を与える。',
     trait: 'ZOMBIE',
     hp: 250,
     atk: 38,
@@ -176,6 +322,9 @@ export const ENEMY_UNITS: Record<string, EnemyUnitDef> = {
   red_buta: {
     id: 'red_buta',
     name: 'あかぶた',
+    englishName: 'RED BUTA',
+    description:
+      '真っ赤なボディと分厚い脂肪で前線を押し上げる突撃猪豚。赤い敵にめっぽう強い「ハチ公にゃん」を当てると効率よく倒せる。',
     trait: 'RED',
     hp: 460,
     atk: 58,
@@ -188,6 +337,9 @@ export const ENEMY_UNITS: Record<string, EnemyUnitDef> = {
   zombie_kaba: {
     id: 'zombie_kaba',
     name: 'ゾンビカバ',
+    englishName: 'ZOMBIE KABA',
+    description:
+      '茨城県の水戸城跡から目覚めた重装甲ゾンビカバ。高い体力と重い一撃を持つため、壁役で止めつつ盆栽にゃんで叩こう。',
     trait: 'ZOMBIE',
     hp: 780,
     atk: 72,
@@ -200,7 +352,11 @@ export const ENEMY_UNITS: Record<string, EnemyUnitDef> = {
   bunbun_shibu: {
     id: 'bunbun_shibu',
     name: '暴走DJブンブン',
+    englishName: 'DJ BUNBUN',
+    description:
+      '爆音クラブミュージックと共に空から降臨する強敵ボス。浮いている敵と赤い敵の両属性を持つため「DJ渋にゃん」や「ハチ公にゃん」がめっぽう効く！',
     trait: 'FLOATING',
+    traits: ['FLOATING', 'RED'],
     hp: 1550,
     atk: 115,
     speed: 44,
@@ -213,6 +369,9 @@ export const ENEMY_UNITS: Record<string, EnemyUnitDef> = {
   crimson_buta_king: {
     id: 'crimson_buta_king',
     name: '覇王レッドイノシシ',
+    englishName: 'CRIMSON BUTA KING',
+    description:
+      '黄金の王冠と鋭い牙を持つ紅蓮の魔王豚。極めて高いHPと素早い突進力を誇るため、高レベル育成と対赤キャラが必須。',
     trait: 'RED',
     hp: 4200,
     atk: 195,
@@ -226,6 +385,9 @@ export const ENEMY_UNITS: Record<string, EnemyUnitDef> = {
   abyss_bunbun: {
     id: 'abyss_bunbun',
     name: '奈落の覚醒ブンブン',
+    englishName: 'ABYSS BUNBUN',
+    description:
+      '渋谷地下帝国の深淵で闇の力を得た究極の覚醒体。圧倒的な体力・高DPS・広射程を兼ね備える本作最強クラスのボス。',
     trait: 'FLOATING',
     hp: 7800,
     atk: 265,
@@ -237,6 +399,16 @@ export const ENEMY_UNITS: Record<string, EnemyUnitDef> = {
     size: 'lg',
   },
 };
+
+export const getEnemyTraits = (enemy: Pick<EnemyUnitDef, 'trait' | 'traits'>): EnemyUnitDef['trait'][] =>
+  enemy.traits && enemy.traits.length > 0 ? enemy.traits : [enemy.trait];
+
+export const getOnlineDeckIds = (
+  save: Pick<GameSaveState, 'deckIds' | 'onlineDeckIds'>
+): string[] =>
+  save.onlineDeckIds && save.onlineDeckIds.length > 0
+    ? save.onlineDeckIds
+    : save.deckIds;
 
 export const STAGES: StageData[] = [
   {
@@ -361,42 +533,254 @@ export const MESSAGE_NOTIFICATIONS: MessageNotification[] = [
   },
 ];
 
+export const getUserRank = (save: GameSaveState): number => {
+  const catLvSum = Object.values(save.catLevels).reduce((acc, v) => acc + v, 0);
+  return save.userRankBase + catLvSum + (save.cannonLevel - 1) + (save.walletLevel - 1);
+};
+
+export const getMissionProgress = (mission: MissionItem, save: GameSaveState): number => {
+  switch (mission.metric) {
+    case 'battlesCleared':
+      return save.stats.battlesCleared;
+    case 'upgradesDone':
+      return save.stats.upgradesDone;
+    case 'gachaPulled':
+      return save.stats.gachaPulled;
+    case 'enemiesDefeated':
+      return save.stats.enemiesDefeated;
+    case 'onlineWins':
+      return save.stats.onlineWins ?? 0;
+    case 'itemsUsed':
+      return save.stats.itemsUsed ?? 0;
+    case 'unlockedCats':
+      return save.unlockedCatIds.length;
+    case 'userRank':
+      return getUserRank(save);
+    case 'expeditionsCompleted':
+      return save.gamatoto.expeditionsCompleted;
+    case 'captainLevel':
+      return save.gamatoto.captainLevel ?? 1;
+    case 'clearedStagesCount':
+      return save.clearedStageIds.length;
+    case 'stageClear':
+      return mission.stageId && save.clearedStageIds.includes(mission.stageId) ? 1 : 0;
+    default:
+      return 0;
+  }
+};
+
 export const MISSIONS: MissionItem[] = [
+  // BATTLE
   {
     id: 'm_first_win',
+    category: 'BATTLE',
     title: '初陣を飾れ',
-    description: 'いずれかのステージを1回クリアする',
+    description: 'いずれかのバトルに1回勝利する',
     rewardType: 'CATFOOD',
     rewardAmount: 30,
     targetCount: 1,
-    progressKey: 'battlesCleared',
+    metric: 'battlesCleared',
   },
   {
-    id: 'm_upgrade_3',
-    title: '渋みを極めろ',
-    description: 'パワーアップを合計3回実行する',
+    id: 'm_win_5',
+    category: 'BATTLE',
+    title: '常勝の渋にゃん軍団',
+    description: 'バトルに合計5回勝利する',
     rewardType: 'XP',
-    rewardAmount: 500,
-    targetCount: 3,
-    progressKey: 'upgradesDone',
+    rewardAmount: 1200,
+    targetCount: 5,
+    metric: 'battlesCleared',
   },
   {
-    id: 'm_gacha_1',
-    title: '新たな仲間との出会い',
-    description: 'ガチャを1回以上回す',
+    id: 'm_win_15',
+    category: 'BATTLE',
+    title: '歴戦の司令官',
+    description: 'バトルに合計15回勝利する',
     rewardType: 'TICKET',
     rewardAmount: 1,
-    targetCount: 1,
-    progressKey: 'gachaPulled',
+    targetCount: 15,
+    metric: 'battlesCleared',
   },
   {
     id: 'm_defeat_15',
+    category: 'BATTLE',
     title: '前線掃討作戦',
     description: '敵キャラクターを合計15体倒す',
     rewardType: 'CATFOOD',
     rewardAmount: 50,
     targetCount: 15,
-    progressKey: 'enemiesDefeated',
+    metric: 'enemiesDefeated',
+  },
+  {
+    id: 'm_defeat_60',
+    category: 'BATTLE',
+    title: '渋にゃん無双',
+    description: '敵キャラクターを合計60体倒す',
+    rewardType: 'NORMAL_TICKET',
+    rewardAmount: 2,
+    targetCount: 60,
+    metric: 'enemiesDefeated',
+  },
+  {
+    id: 'm_item_use_3',
+    category: 'BATTLE',
+    title: '戦術アイテム活用',
+    description: 'オフライン対戦でアイテムを合計3個使用する',
+    rewardType: 'ITEM',
+    rewardItemId: 'speedUp',
+    rewardAmount: 2,
+    targetCount: 3,
+    metric: 'itemsUsed',
+  },
+  {
+    id: 'm_online_win_1',
+    category: 'BATTLE',
+    title: 'オンライン対戦デビュー',
+    description: 'オンライン対戦で1回勝利する',
+    rewardType: 'CATFOOD',
+    rewardAmount: 60,
+    targetCount: 1,
+    metric: 'onlineWins',
+  },
+
+  // STAGE
+  {
+    id: 'm_stage_ibaraki',
+    category: 'STAGE',
+    title: '水戸のゾンビ鎮圧',
+    description: '「茨城県・ゾンビ襲来」をクリアする',
+    rewardType: 'NORMAL_TICKET',
+    rewardAmount: 2,
+    targetCount: 1,
+    metric: 'stageClear',
+    stageId: 'ibaraki_zombie',
+  },
+  {
+    id: 'm_stage_fuji',
+    category: 'STAGE',
+    title: '富士山頂制覇',
+    description: '「富士山頂・最終決戦」をクリアする',
+    rewardType: 'TICKET',
+    rewardAmount: 1,
+    targetCount: 1,
+    metric: 'stageClear',
+    stageId: 'fuji_summit',
+  },
+  {
+    id: 'm_stage_abyss',
+    category: 'STAGE',
+    title: '極限の覇者',
+    description: 'ゲキムズ「渋谷地下帝国・極限降臨」をクリアする',
+    rewardType: 'CATFOOD',
+    rewardAmount: 200,
+    targetCount: 1,
+    metric: 'stageClear',
+    stageId: 'shibuya_abyss',
+  },
+  {
+    id: 'm_stage_all',
+    category: 'STAGE',
+    title: '全国制覇への道',
+    description: 'オフラインの全5ステージをクリアする',
+    rewardType: 'TICKET',
+    rewardAmount: 2,
+    targetCount: 5,
+    metric: 'clearedStagesCount',
+  },
+
+  // GROWTH & GACHA
+  {
+    id: 'm_upgrade_3',
+    category: 'GROWTH',
+    title: '渋みを極めろ',
+    description: 'パワーアップを合計3回実行する',
+    rewardType: 'XP',
+    rewardAmount: 500,
+    targetCount: 3,
+    metric: 'upgradesDone',
+  },
+  {
+    id: 'm_upgrade_15',
+    category: 'GROWTH',
+    title: '徹底強化主義',
+    description: 'パワーアップを合計15回実行する',
+    rewardType: 'XP',
+    rewardAmount: 2200,
+    targetCount: 15,
+    metric: 'upgradesDone',
+  },
+  {
+    id: 'm_gacha_1',
+    category: 'GROWTH',
+    title: '新たな仲間との出会い',
+    description: 'ガチャを1回以上回す',
+    rewardType: 'TICKET',
+    rewardAmount: 1,
+    targetCount: 1,
+    metric: 'gachaPulled',
+  },
+  {
+    id: 'm_gacha_5',
+    category: 'GROWTH',
+    title: '渋猫祭の常連',
+    description: 'ガチャを合計5回回す',
+    rewardType: 'CATFOOD',
+    rewardAmount: 75,
+    targetCount: 5,
+    metric: 'gachaPulled',
+  },
+  {
+    id: 'm_cats_6',
+    category: 'GROWTH',
+    title: 'にぎやかな軍団',
+    description: 'キャラクターを合計6体以上解放する',
+    rewardType: 'ITEM',
+    rewardItemId: 'treasureRadar',
+    rewardAmount: 1,
+    targetCount: 6,
+    metric: 'unlockedCats',
+  },
+  {
+    id: 'm_rank_230',
+    category: 'GROWTH',
+    title: '一人前の司令官',
+    description: 'ユーザーランク230に到達する',
+    rewardType: 'CATFOOD',
+    rewardAmount: 80,
+    targetCount: 230,
+    metric: 'userRank',
+  },
+
+  // GAMATOTO
+  {
+    id: 'm_gamatoto_1',
+    category: 'EXPEDITION',
+    title: 'はじめての探検',
+    description: 'ガマトト探検を1回完了する',
+    rewardType: 'XP',
+    rewardAmount: 400,
+    targetCount: 1,
+    metric: 'expeditionsCompleted',
+  },
+  {
+    id: 'm_gamatoto_5',
+    category: 'EXPEDITION',
+    title: 'ベテラン探検隊',
+    description: 'ガマトト探検を合計5回完了する',
+    rewardType: 'CATFOOD',
+    rewardAmount: 45,
+    targetCount: 5,
+    metric: 'expeditionsCompleted',
+  },
+  {
+    id: 'm_gamatoto_lv3',
+    category: 'EXPEDITION',
+    title: '隊長への道',
+    description: 'ガマトト隊長レベルをLv.3にする',
+    rewardType: 'TICKET',
+    rewardAmount: 1,
+    targetCount: 3,
+    metric: 'captainLevel',
   },
 ];
 
@@ -405,7 +789,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     id: 'speedUp',
     name: 'スピードアップ',
     englishName: 'SPEED UP',
-    description: '戦闘スピードを最初から2倍速にして周回効率を上げる。',
+    description: 'バトル中の2倍速を解放し、最初から2倍速にして周回効率を上げる。',
     priceCatFood: 15,
   },
   {
@@ -535,6 +919,7 @@ export const INITIAL_SAVE_STATE: GameSaveState = {
   storageUnitIds: ['hachiko_nyan'],
   clearedStageIds: [],
   claimedMissionIds: [],
+  defeatedEnemyCounts: {},
   items: {
     speedUp: 2,
     richCat: 1,
@@ -544,12 +929,16 @@ export const INITIAL_SAVE_STATE: GameSaveState = {
   activeBoosts: {
     speedUp: false,
     richCat: false,
+    catCpu: false,
+    treasureRadar: false,
   },
   stats: {
     battlesCleared: 0,
     upgradesDone: 0,
     gachaPulled: 0,
     enemiesDefeated: 0,
+    onlineWins: 0,
+    itemsUsed: 0,
   },
   gamatoto: {
     isExpeditionActive: false,

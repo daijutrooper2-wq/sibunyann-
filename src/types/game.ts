@@ -56,7 +56,7 @@ export type ScreenView =
   | 'SHOP'
   | 'PREMIUM'
   | 'MENU'
-  | 'TICKETS';
+  | 'ENEMY_GUIDE';
 
 export type Rarity = '基本' | 'EX' | 'レア' | '激レア' | '超激レア';
 
@@ -77,12 +77,17 @@ export interface CatUnitDef {
   isAreaAttack: boolean;
   strongAgainst?: Trait;
   upgradeCostBase: number;
+  onlineOnly?: boolean;
+  enemySpriteId?: string;
 }
 
 export interface EnemyUnitDef {
   id: string;
   name: string;
+  englishName: string;
+  description: string;
   trait: Trait;
+  traits?: Trait[];
   hp: number;
   atk: number;
   speed: number;
@@ -124,14 +129,33 @@ export interface MessageNotification {
   stageId?: string;
 }
 
+export type MissionCategory = 'BATTLE' | 'STAGE' | 'GROWTH' | 'EXPEDITION';
+
+export type MissionMetric =
+  | 'battlesCleared'
+  | 'upgradesDone'
+  | 'gachaPulled'
+  | 'enemiesDefeated'
+  | 'onlineWins'
+  | 'itemsUsed'
+  | 'unlockedCats'
+  | 'userRank'
+  | 'expeditionsCompleted'
+  | 'captainLevel'
+  | 'clearedStagesCount'
+  | 'stageClear';
+
 export interface MissionItem {
   id: string;
+  category: MissionCategory;
   title: string;
   description: string;
-  rewardType: 'XP' | 'CATFOOD' | 'TICKET';
+  rewardType: 'XP' | 'CATFOOD' | 'NORMAL_TICKET' | 'TICKET' | 'ITEM';
   rewardAmount: number;
+  rewardItemId?: ShopItem['id'];
   targetCount: number;
-  progressKey: 'battlesCleared' | 'upgradesDone' | 'gachaPulled' | 'enemiesDefeated';
+  metric: MissionMetric;
+  stageId?: string;
 }
 
 export interface ShopItem {
@@ -204,19 +228,25 @@ export interface GameSaveState {
   unlockedCatIds: string[];
   catLevels: Record<string, number>;
   deckIds: string[];
+  onlineDeckIds?: string[];
   storageUnitIds: string[];
   clearedStageIds: string[];
   claimedMissionIds: string[];
+  defeatedEnemyCounts?: Record<string, number>;
   items: Record<ShopItem['id'], number>;
   activeBoosts: {
     speedUp: boolean;
     richCat: boolean;
+    catCpu: boolean;
+    treasureRadar: boolean;
   };
   stats: {
     battlesCleared: number;
     upgradesDone: number;
     gachaPulled: number;
     enemiesDefeated: number;
+    onlineWins?: number;
+    itemsUsed?: number;
   };
   gamatoto: GamatotoState;
   cannonLevel: number;

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronRight, RefreshCw, Ticket, Undo2 } from 'lucide-react';
-import { MESSAGE_NOTIFICATIONS, MISSIONS } from '../data/gameData';
+import { ChevronRight, RefreshCw, Undo2 } from 'lucide-react';
+import { getMissionProgress, MESSAGE_NOTIFICATIONS, MISSIONS } from '../data/gameData';
 import { GameSaveState, ScreenView } from '../types/game';
 import { sound } from '../utils/sound';
 import { CatSprite } from './CatSprite';
@@ -58,7 +58,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const currentMsg = MESSAGE_NOTIFICATIONS[msgIndex % MESSAGE_NOTIFICATIONS.length];
 
   const claimableMissionsCount = MISSIONS.filter(
-    (m) => !save.claimedMissionIds.includes(m.id) && save.stats[m.progressKey] >= m.targetCount
+    (m) => !save.claimedMissionIds.includes(m.id) && getMissionProgress(m, save) >= m.targetCount
   ).length;
 
   const isGamatotoReady =
@@ -151,24 +151,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   {userRank}
                 </span>
               </div>
-
-              {/* Horizontal connector line */}
-              <div className="w-3.5 h-[2px] bg-[#3E4856]" />
-
-              <button
-                type="button"
-                onClick={() => handleNav('TICKETS')}
-                title="にゃんこチケット"
-                aria-label="チケットを確認"
-                className="shibu-btn rounded-xl px-3 py-1.5 flex items-center justify-center relative cursor-pointer"
-              >
-                <Ticket className="w-5 h-5 text-[#3E4856]" strokeWidth={2} />
-                {save.normalTickets + save.rareTickets > 0 && (
-                  <span className="ml-1 font-num text-xs font-bold text-[#3E4856]">
-                    {save.normalTickets + save.rareTickets}
-                  </span>
-                )}
-              </button>
             </div>
           </div>
 

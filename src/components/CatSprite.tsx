@@ -13,6 +13,19 @@ export const CatSprite: React.FC<CatSpriteProps> = ({
   className = '',
   isAttacking = false,
 }) => {
+  if (catId.startsWith('enemy_')) {
+    const enemyId = catId.slice('enemy_'.length);
+    return (
+      <span
+        className={`inline-flex items-center justify-center shrink-0 ${isAttacking ? 'scale-110 -rotate-6' : ''} transition-transform duration-100 ${className}`}
+      >
+        <span className="-scale-x-100 inline-flex items-center justify-center">
+          <EnemySprite enemyId={enemyId} size={size} />
+        </span>
+      </span>
+    );
+  }
+
   const stroke = '#2D3748';
 
   const renderAccessory = () => {
@@ -181,14 +194,18 @@ interface EnemySpriteProps {
   enemyId: string;
   size?: number;
   isAttacking?: boolean;
+  className?: string;
 }
 
 export const EnemySprite: React.FC<EnemySpriteProps> = ({
   enemyId,
   size = 64,
   isAttacking = false,
+  className = '',
 }) => {
   const stroke = '#2D3748';
+
+  const isFloating = enemyId === 'bunbun_shibu' || enemyId === 'abyss_bunbun';
 
   const renderBody = () => {
     switch (enemyId) {
@@ -223,20 +240,64 @@ export const EnemySprite: React.FC<EnemySpriteProps> = ({
       case 'snache':
         return (
           <g>
-            <path d="M18 58 Q36 28 52 54 T68 50" fill="none" stroke="#84CC16" strokeWidth="14" strokeLinecap="round" />
-            <path d="M18 58 Q36 28 52 54 T68 50" fill="none" stroke={stroke} strokeWidth="3" strokeLinecap="round" />
-            <circle cx="20" cy="54" r="2.5" fill={stroke} />
+            {/* White slithering snake outline + white body */}
+            <path
+              d="M20 48 Q26 68 38 62 T56 64 T72 60"
+              fill="none"
+              stroke={stroke}
+              strokeWidth="17"
+              strokeLinecap="round"
+            />
+            <path
+              d="M20 48 Q26 68 38 62 T56 64 T72 60"
+              fill="none"
+              stroke="#FFFFFF"
+              strokeWidth="11.5"
+              strokeLinecap="round"
+            />
+            {/* Raised white head */}
+            <ellipse cx="21" cy="46" rx="9" ry="7.5" fill="#FFFFFF" stroke={stroke} strokeWidth="2.8" />
+            <circle cx="18.5" cy="44.5" r="2.2" fill={stroke} />
+            {/* Tiny tongue */}
+            <path d="M12 48 L6 49 M8 49 L5 46.5" stroke="#64748B" strokeWidth="1.8" strokeLinecap="round" />
           </g>
         );
       case 'bunbun_shibu':
         return (
           <g>
-            {/* Boss winged Bunbun */}
-            <path d="M46 30 L74 16 L66 44 Z" fill="#CBD5E1" stroke={stroke} strokeWidth="3" />
-            <circle cx="42" cy="45" r="26" fill="#F87171" stroke="#7F1D1D" strokeWidth="3.8" />
-            <line x1="26" y1="36" x2="38" y2="41" stroke="#1E293B" strokeWidth="3.5" strokeLinecap="round" />
-            <circle cx="32" cy="45" r="3.2" fill="#FEF08A" />
-            <path d="M22 56 Q34 50 48 58" fill="none" stroke="#1E293B" strokeWidth="3.2" strokeLinecap="round" />
+            {/* Left & Right Angel/DJ Wings */}
+            <path
+              d="M25 27 L4 11 L9 25 L6 34 L25 36 Z"
+              fill="#F8FAFC"
+              stroke={stroke}
+              strokeWidth="2.6"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M59 27 L80 11 L75 25 L78 34 L59 36 Z"
+              fill="#F8FAFC"
+              stroke={stroke}
+              strokeWidth="2.6"
+              strokeLinejoin="round"
+            />
+            <line x1="10" y1="22" x2="21" y2="28" stroke="#94A3B8" strokeWidth="1.8" strokeLinecap="round" />
+            <line x1="74" y1="22" x2="63" y2="28" stroke="#94A3B8" strokeWidth="1.8" strokeLinecap="round" />
+
+            {/* Tucked Mid-Air Feet (not touching ground) */}
+            <path d="M34 48 L30 56 L36 57" fill="none" stroke="#7F1D1D" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M50 48 L54 56 L48 57" fill="none" stroke="#7F1D1D" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+
+            {/* Floating Body */}
+            <circle cx="42" cy="32" r="20" fill="#F87171" stroke="#7F1D1D" strokeWidth="3.4" />
+            {/* DJ Headphones */}
+            <path d="M22 30 Q22 10 42 10 Q62 10 62 30" fill="none" stroke="#1E293B" strokeWidth="3.2" strokeLinecap="round" />
+            <rect x="18" y="25" width="6" height="11" rx="2.5" fill="#38BDF8" stroke="#1E293B" strokeWidth="2" />
+            <rect x="60" y="25" width="6" height="11" rx="2.5" fill="#38BDF8" stroke="#1E293B" strokeWidth="2" />
+
+            {/* Face */}
+            <line x1="29" y1="25" x2="39" y2="29" stroke="#1E293B" strokeWidth="3" strokeLinecap="round" />
+            <circle cx="34" cy="33" r="2.8" fill="#FEF08A" />
+            <path d="M27 41 Q36 36 47 42" fill="none" stroke="#1E293B" strokeWidth="2.8" strokeLinecap="round" />
           </g>
         );
       case 'crimson_buta_king':
@@ -254,14 +315,37 @@ export const EnemySprite: React.FC<EnemySpriteProps> = ({
       case 'abyss_bunbun':
         return (
           <g>
-            {/* Abyss Awakened Demon Bunbun */}
-            <path d="M46 28 L78 10 L70 46 Z" fill="#4C1D95" stroke="#0F172A" strokeWidth="3.2" />
-            <path d="M22 24 L14 8 L30 19 Z" fill="#F43F5E" stroke="#0F172A" strokeWidth="2.6" />
-            <path d="M56 22 L64 7 L49 18 Z" fill="#F43F5E" stroke="#0F172A" strokeWidth="2.6" />
-            <circle cx="42" cy="46" r="27" fill="#1E1B4B" stroke="#F43F5E" strokeWidth="3.8" />
-            <line x1="24" y1="36" x2="38" y2="42" stroke="#FDA4AF" strokeWidth="3.5" strokeLinecap="round" />
-            <circle cx="31" cy="46" r="3.6" fill="#EF4444" />
-            <path d="M20 57 Q34 50 50 58" fill="none" stroke="#FDA4AF" strokeWidth="3.2" strokeLinecap="round" />
+            {/* Dual Spread Demon Bat Wings */}
+            <path
+              d="M25 27 L2 7 L9 24 L4 36 L15 33 L24 37 Z"
+              fill="#4C1D95"
+              stroke="#0F172A"
+              strokeWidth="2.6"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M59 27 L82 7 L75 24 L80 36 L69 33 L60 37 Z"
+              fill="#4C1D95"
+              stroke="#0F172A"
+              strokeWidth="2.6"
+              strokeLinejoin="round"
+            />
+            <line x1="8" y1="18" x2="21" y2="27" stroke="#F43F5E" strokeWidth="1.6" strokeLinecap="round" />
+            <line x1="76" y1="18" x2="63" y2="27" stroke="#F43F5E" strokeWidth="1.6" strokeLinecap="round" />
+
+            {/* Tucked Mid-Air Demon Feet */}
+            <path d="M33 49 L29 57 L35 58" fill="none" stroke="#F43F5E" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M51 49 L55 57 L49 58" fill="none" stroke="#F43F5E" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+
+            {/* Horns */}
+            <path d="M29 16 L22 3 L35 12 Z" fill="#F43F5E" stroke="#0F172A" strokeWidth="2.2" />
+            <path d="M55 16 L62 3 L49 12 Z" fill="#F43F5E" stroke="#0F172A" strokeWidth="2.2" />
+
+            {/* Floating Demon Body */}
+            <circle cx="42" cy="32" r="20.5" fill="#1E1B4B" stroke="#F43F5E" strokeWidth="3.4" />
+            <line x1="27" y1="25" x2="39" y2="30" stroke="#FDA4AF" strokeWidth="3" strokeLinecap="round" />
+            <circle cx="33" cy="34" r="3" fill="#EF4444" />
+            <path d="M26 42 Q36 37 48 43" fill="none" stroke="#FDA4AF" strokeWidth="2.8" strokeLinecap="round" />
           </g>
         );
       case 'wanko':
@@ -283,12 +367,31 @@ export const EnemySprite: React.FC<EnemySpriteProps> = ({
       width={size}
       height={size}
       viewBox="0 0 84 84"
-      className={`${isAttacking ? 'scale-110 rotate-6' : ''} transition-transform duration-100`}
+      className={`${isAttacking ? 'scale-110 rotate-6' : ''} transition-transform duration-100 ${className}`}
       aria-hidden="true"
     >
-      <line x1="30" y1="64" x2="28" y2="76" stroke={stroke} strokeWidth="3.2" strokeLinecap="round" />
-      <line x1="54" y1="64" x2="56" y2="76" stroke={stroke} strokeWidth="3.2" strokeLinecap="round" />
-      {renderBody()}
+      {isFloating ? (
+        <>
+          {/* Ground Shadow far beneath hovering enemy */}
+          <ellipse
+            cx="42"
+            cy="78"
+            rx="18"
+            ry="3.6"
+            fill="#0F172A"
+            className="animate-shadow-pulse"
+          />
+          <g className="animate-hover-air">{renderBody()}</g>
+        </>
+      ) : enemyId === 'snache' ? (
+        renderBody()
+      ) : (
+        <>
+          <line x1="30" y1="64" x2="28" y2="76" stroke={stroke} strokeWidth="3.2" strokeLinecap="round" />
+          <line x1="54" y1="64" x2="56" y2="76" stroke={stroke} strokeWidth="3.2" strokeLinecap="round" />
+          {renderBody()}
+        </>
+      )}
     </svg>
   );
 };

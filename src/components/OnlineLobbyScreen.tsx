@@ -24,6 +24,7 @@ import {
   set,
   update,
 } from 'firebase/database';
+import { getOnlineDeckIds } from '../data/gameData';
 import { db } from '../firebase';
 import {
   BattleMode,
@@ -159,11 +160,13 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
     }
   }, [playerName]);
 
+  const onlineDeckIds = getOnlineDeckIds(save);
+
   const buildPlayerPayload = (): RoomPlayer => ({
     id: playerIdRef.current,
     name: playerName.trim() || '渋にゃん司令官',
     userRank,
-    deckIds: save.deckIds,
+    deckIds: onlineDeckIds,
     catLevels: save.catLevels,
     cannonLevel: save.cannonLevel,
     walletLevel: save.walletLevel,
@@ -583,7 +586,7 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
       myRole === 'host' ? roomData.host.ready : Boolean(roomData.guest?.ready);
     await update(ref(db, `rooms/${activeRoomId}/${myRole}`), {
       ready: !currentReady,
-      deckIds: save.deckIds,
+      deckIds: onlineDeckIds,
       catLevels: save.catLevels,
       cannonLevel: save.cannonLevel,
       walletLevel: save.walletLevel,
@@ -738,9 +741,16 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
                       <span className="text-[11px] font-bold text-[#0284C7]">{quickStatus}</span>
                     )}
                   </div>
-                  <p className="text-[11px] text-[#475569] truncate">
-                    空いている公開ルームへ即座にマッチング（見つからない場合は自動で待機ルームを作成します）
-                  </p>
+                  <div className="flex items-center gap-2 mt-0.5">
+                    <span className="text-[10px] font-bold text-[#475569] shrink-0">
+                      オンライン編成:
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {onlineDeckIds.map((cid) => (
+                        <CatSprite key={cid} catId={cid} size={22} />
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
 

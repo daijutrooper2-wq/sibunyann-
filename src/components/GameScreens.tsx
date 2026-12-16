@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
+  BookOpen,
   Check,
   Coins,
   Compass,
+  Cpu,
   Crosshair,
   Crown,
+  FastForward,
   Gauge,
   Gift,
   Globe,
@@ -25,14 +28,27 @@ import {
 } from 'lucide-react';
 import {
   CAT_UNITS,
+  ENEMY_UNITS,
   GAMATOTO_AREAS,
   GAMATOTO_STORIES,
   getCaptainNextXp,
+  getEnemyTraits,
+  getMissionProgress,
+  getOnlineDeckIds,
   MISSIONS,
   SHOP_ITEMS,
   STAGES,
 } from '../data/gameData';
-import { BattleMode, GameSaveState, ScreenView, ShopItem, StageData } from '../types/game';
+import {
+  BattleMode,
+  GameSaveState,
+  MissionCategory,
+  MissionItem,
+  ScreenView,
+  ShopItem,
+  StageData,
+  Trait,
+} from '../types/game';
 import { sound } from '../utils/sound';
 import { CatSprite, EnemySprite, GamatotoSprite } from './CatSprite';
 import { LandscapeStage } from './LandscapeStage';
@@ -154,14 +170,14 @@ export const BattleModeSelectView: React.FC<{
       onBack={onBack}
       headerRightExtra={<ModeTogglePill mode={mode} onChange={onSelectMode} />}
     >
-      <div className="h-full flex flex-col justify-between gap-4">
+      <div className="h-full flex flex-col">
         <div className="grid grid-cols-2 gap-5 flex-1 min-h-0">
           {/* Offline Mode Button */}
           <button
             type="button"
             onClick={() => {
-              sound.playClick();
-              onSelectMode('OFFLINE');
+              sound.playDeploy();
+              onProceedOffline();
             }}
             className={`rounded-2xl border-2 border-[#3E4856] p-5 flex flex-col items-center justify-center text-center cursor-pointer transition-all ${
               mode === 'OFFLINE'
@@ -187,8 +203,8 @@ export const BattleModeSelectView: React.FC<{
           <button
             type="button"
             onClick={() => {
-              sound.playClick();
-              onSelectMode('ONLINE');
+              sound.playDeploy();
+              onProceedOnline();
             }}
             className={`rounded-2xl border-2 border-[#3E4856] p-5 flex flex-col items-center justify-center text-center cursor-pointer transition-all ${
               mode === 'ONLINE'
@@ -210,53 +226,6 @@ export const BattleModeSelectView: React.FC<{
             </p>
           </button>
         </div>
-
-        {/* Bottom Mode Action Bar */}
-        <div className="bg-white border-2 border-[#3E4856] rounded-2xl px-5 py-3 flex items-center justify-between gap-4 shrink-0">
-          {mode === 'OFFLINE' ? (
-            <>
-              <div>
-                <div className="text-sm font-extrabold text-[#0F172A]">
-                  選択中：オフラインモード
-                </div>
-                <div className="text-xs text-[#475569]">
-                  通常ステージ選択へ進み、出陣するステージを選んでください。
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  sound.playDeploy();
-                  onProceedOffline();
-                }}
-                className="shibu-cta rounded-xl px-7 py-2.5 text-sm font-extrabold cursor-pointer shrink-0"
-              >
-                ステージ選択へ進む / STAGE SELECT
-              </button>
-            </>
-          ) : (
-            <>
-              <div>
-                <div className="text-sm font-extrabold text-[#0369A1]">
-                  選択中：オンライン対戦モード
-                </div>
-                <div className="text-xs text-[#475569]">
-                  ルーム作成（育成反映 / レベル統一）または4桁コードでルームに参加できます。
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  sound.playDeploy();
-                  onProceedOnline();
-                }}
-                className="rounded-xl px-7 py-2.5 border-2 border-[#3E4856] bg-[#38BDF8] text-[#0F172A] shadow-[0_3px_0_#0284C7] hover:brightness-105 text-sm font-extrabold cursor-pointer shrink-0"
-              >
-                オンラインロビーへ進む / ONLINE LOBBY
-              </button>
-            </>
-          )}
-        </div>
       </div>
     </SubScreenShell>
   );
@@ -269,12 +238,49 @@ export const StageSelectView: React.FC<{
   onChangeMode: (mode: BattleMode) => void;
   initialStageId?: string;
   onStartBattle: (stage: StageData) => void;
-  onToggleBoost: (key: 'speedUp' | 'richCat') => void;
+  onToggleBoost: (key: ShopItem['id']) => void;
   onBack: () => void;
 }> = ({ save, mode, onChangeMode, initialStageId, onStartBattle, onToggleBoost, onBack }) => {
   const [selectedId, setSelectedId] = useState(initialStageId ?? STAGES[0].id);
   const selectedStage = STAGES.find((s) => s.id === selectedId) ?? STAGES[0];
   const uniqueEnemyIds = Array.from(new Set(selectedStage.waves.map((w) => w.enemyId)));
+  const isSelectedCleared = save.clearedStageIds.includes(selectedStage.id);
+  const hasRadar = save.activeBoosts.treasureRadar && save.items.treasureRadar > 0;
+  const displayXp = hasRadar ? Math.round(selectedStage.rewardXp * 1.5) : selectedStage.rewardXp;
+  const baseCatFood = isSelectedCleared
+    ? Math.floor(selectedStage.rewardCatFood / 2)
+    : selectedStage.rewardCatFood;
+  const displayCatFood = hasRadar ? Math.round(baseCatFood * 1.5) : baseCatFood;
+
+  const boostMeta: Record<
+    ShopItem['id'],
+    { label: string; effect: string; activeBg: string; icon: React.ReactNode }
+  > = {
+    speedUp: {
+      label: 'スピードアップ',
+      effect: '2倍速解放',
+      activeBg: 'bg-[#BAE6FD] text-[#0F172A]',
+      icon: <FastForward className="w-3.5 h-3.5 shrink-0" />,
+    },
+    richCat: {
+      label: 'ネコボン',
+      effect: '働きLvMAX',
+      activeBg: 'bg-[#FCE09B] text-[#0F172A]',
+      icon: <Coins className="w-3.5 h-3.5 shrink-0" />,
+    },
+    catCpu: {
+      label: 'ニャンピュータ',
+      effect: 'AI自動出撃',
+      activeBg: 'bg-[#A7F3D0] text-[#0F172A]',
+      icon: <Cpu className="w-3.5 h-3.5 shrink-0" />,
+    },
+    treasureRadar: {
+      label: 'トレジャーレーダー',
+      effect: '報酬1.5倍',
+      activeBg: 'bg-[#FDE68A] text-[#92400E]',
+      icon: <Sparkles className="w-3.5 h-3.5 shrink-0" />,
+    },
+  };
 
   return (
     <SubScreenShell
@@ -410,7 +416,7 @@ export const StageSelectView: React.FC<{
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5 bg-white/85 border border-[#CBD5E1] rounded-xl p-2.5 text-center">
+            <div className="grid grid-cols-3 gap-2.5 bg-white/85 border border-[#CBD5E1] rounded-xl p-2 text-center">
               <div>
                 <div className="text-[11px] text-[#64748B] font-bold">敵城体力</div>
                 <div className="font-num text-base font-extrabold text-[#0F172A]">
@@ -418,65 +424,84 @@ export const StageSelectView: React.FC<{
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-[#64748B] font-bold">クリアXP</div>
-                <div className="font-num text-base font-extrabold text-[#0F172A]">
-                  +{selectedStage.rewardXp}
+                <div className="text-[11px] text-[#64748B] font-bold">
+                  クリアXP{hasRadar && <span className="text-[#D97706] ml-1">1.5x</span>}
+                </div>
+                <div
+                  className={`font-num text-base font-extrabold ${
+                    hasRadar ? 'text-[#B45309]' : 'text-[#0F172A]'
+                  }`}
+                >
+                  +{displayXp.toLocaleString()}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-[#64748B] font-bold">初回ネコカン</div>
+                <div className="text-[11px] text-[#64748B] font-bold">
+                  {isSelectedCleared ? 'クリアネコカン' : '初回ネコカン'}
+                  {hasRadar && <span className="text-[#D97706] ml-1">1.5x</span>}
+                </div>
                 <div className="font-num text-base font-extrabold text-[#B45309]">
-                  +{selectedStage.rewardCatFood}
+                  +{displayCatFood}
                 </div>
               </div>
             </div>
 
-            {/* Active Deck & Pre-battle Boosts Row */}
-            <div className="flex items-center justify-between gap-3">
+            {/* Active Deck Row */}
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 <span className="text-[11px] font-bold text-[#475569] mr-0.5">編成:</span>
-                {save.deckIds.map((catId) => (
-                  <div
-                    key={catId}
-                    className="w-8 h-8 rounded-lg bg-white border border-[#94A3B8] flex items-center justify-center"
-                  >
-                    <CatSprite catId={catId} size={26} />
-                  </div>
-                ))}
+                {save.deckIds
+                  .filter((catId) => !CAT_UNITS.find((c) => c.id === catId)?.onlineOnly)
+                  .map((catId) => (
+                    <div
+                      key={catId}
+                      className="w-7 h-7 rounded-lg bg-white border border-[#94A3B8] flex items-center justify-center"
+                    >
+                      <CatSprite catId={catId} size={23} />
+                    </div>
+                  ))}
               </div>
+              <span className="text-[10px] font-bold text-[#64748B]">
+                出撃アイテムをタップでON/OFF
+              </span>
+            </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playClick();
-                    onToggleBoost('speedUp');
-                  }}
-                  disabled={save.items.speedUp <= 0 && !save.activeBoosts.speedUp}
-                  className={`rounded-lg px-3 py-1.5 border-2 border-[#3E4856] text-xs font-bold cursor-pointer transition-colors ${
-                    save.activeBoosts.speedUp
-                      ? 'bg-[#38BDF8] text-[#0F172A]'
-                      : 'bg-white text-[#475569] disabled:opacity-50'
-                  }`}
-                >
-                  スピードアップ ({save.items.speedUp})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playClick();
-                    onToggleBoost('richCat');
-                  }}
-                  disabled={save.items.richCat <= 0 && !save.activeBoosts.richCat}
-                  className={`rounded-lg px-3 py-1.5 border-2 border-[#3E4856] text-xs font-bold cursor-pointer transition-colors ${
-                    save.activeBoosts.richCat
-                      ? 'bg-[#F8C973] text-[#0F172A]'
-                      : 'bg-white text-[#475569] disabled:opacity-50'
-                  }`}
-                >
-                  ネコボン ({save.items.richCat})
-                </button>
-              </div>
+            {/* Pre-battle Shop Items Grid (All 4 items) */}
+            <div className="grid grid-cols-4 gap-1.5">
+              {SHOP_ITEMS.map((item) => {
+                const meta = boostMeta[item.id];
+                const count = save.items[item.id] ?? 0;
+                const isActive = save.activeBoosts[item.id] && count > 0;
+                const disabled = count <= 0 && !save.activeBoosts[item.id];
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      onToggleBoost(item.id);
+                    }}
+                    disabled={disabled}
+                    title={item.description}
+                    className={`rounded-xl px-1.5 py-1.5 border-2 border-[#3E4856] flex flex-col items-center justify-center text-center transition-all cursor-pointer ${
+                      isActive
+                        ? `${meta.activeBg} shadow-[0_2px_0_#3E4856]`
+                        : 'bg-white text-[#475569] hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1 text-[10px] font-extrabold leading-tight w-full justify-center">
+                      {meta.icon}
+                      <span className="truncate">{meta.label}</span>
+                    </div>
+                    <div className="flex items-center justify-center gap-1 mt-0.5 text-[9px] font-bold">
+                      <span className={isActive ? 'text-[#0F172A]' : 'text-[#64748B]'}>
+                        {meta.effect}
+                      </span>
+                      <span className="font-num text-[#B45309]">({count})</span>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -566,7 +591,14 @@ export const PowerUpView: React.FC<{
               <div className="flex items-center gap-2 min-w-0">
                 <CatSprite catId={cat.id} size={44} className="shrink-0" />
                 <div className="min-w-0">
-                  <div className="text-xs sm:text-sm font-extrabold truncate">{cat.name}</div>
+                  <div className="flex items-center gap-1">
+                    <span className="text-xs sm:text-sm font-extrabold truncate">{cat.name}</span>
+                    {cat.onlineOnly && (
+                      <span className="px-1 py-0.2 rounded bg-[#E0F2FE] border border-[#7DD3FC] text-[9px] font-extrabold text-[#0369A1] shrink-0">
+                        オンライン
+                      </span>
+                    )}
+                  </div>
                   <div className="text-[11px] font-bold text-[#475569]">
                     Lv.{lv} · {cat.rarity}
                   </div>
@@ -618,9 +650,13 @@ function getSpeedLabel(speed: number): string {
 
 export const DeckView: React.FC<{
   save: GameSaveState;
-  onToggleDeckCat: (catId: string) => void;
+  onToggleDeckCat: (catId: string, deckTarget: 'OFFLINE' | 'ONLINE') => void;
+  onCopyNormalToOnline: () => void;
   onBack: () => void;
-}> = ({ save, onToggleDeckCat, onBack }) => {
+}> = ({ save, onToggleDeckCat, onCopyNormalToOnline, onBack }) => {
+  const [deckTarget, setDeckTarget] = useState<'OFFLINE' | 'ONLINE'>('OFFLINE');
+  const activeDeckIds = deckTarget === 'ONLINE' ? getOnlineDeckIds(save) : save.deckIds;
+
   const [selectedCatId, setSelectedCatId] = useState<string>(
     save.deckIds[0] ?? CAT_UNITS[0].id
   );
@@ -628,7 +664,7 @@ export const DeckView: React.FC<{
   const selectedCat =
     CAT_UNITS.find((c) => c.id === selectedCatId) ?? CAT_UNITS[0];
   const isSelectedUnlocked = save.unlockedCatIds.includes(selectedCat.id);
-  const isSelectedInDeck = save.deckIds.includes(selectedCat.id);
+  const isSelectedInDeck = activeDeckIds.includes(selectedCat.id);
   const selectedLevel = save.catLevels[selectedCat.id] ?? 1;
 
   const mult = 1 + (selectedLevel - 1) * 0.18;
@@ -643,27 +679,89 @@ export const DeckView: React.FC<{
     ? TRAIT_DETAIL_MAP[selectedCat.strongAgainst]
     : null;
 
-  const canRemoveFromDeck = isSelectedInDeck && save.deckIds.length > 1;
-  const canAddToDeck = !isSelectedInDeck && save.deckIds.length < 5;
+  const isRestrictedOnlineOnly =
+    deckTarget === 'OFFLINE' && Boolean(selectedCat.onlineOnly);
+  const canRemoveFromDeck = isSelectedInDeck && activeDeckIds.length > 1;
+  const canAddToDeck =
+    !isSelectedInDeck && activeDeckIds.length < 5 && !isRestrictedOnlineOnly;
+
+  const deckHeaderTabs = (
+    <div className="flex items-center gap-1 p-1 rounded-xl bg-[#DCE4EC] border-2 border-[#3E4856]">
+      <button
+        type="button"
+        onClick={() => {
+          sound.playClick();
+          setDeckTarget('OFFLINE');
+        }}
+        className={`px-2.5 py-1 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
+          deckTarget === 'OFFLINE'
+            ? 'bg-[#FCE09B] text-[#0F172A] shadow-xs'
+            : 'text-[#475569] hover:text-[#0F172A]'
+        }`}
+      >
+        通常デッキ
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          sound.playClick();
+          setDeckTarget('ONLINE');
+        }}
+        className={`px-2.5 py-1 rounded-lg text-xs font-extrabold transition-colors cursor-pointer flex items-center gap-1 ${
+          deckTarget === 'ONLINE'
+            ? 'bg-[#38BDF8] text-[#0F172A] shadow-xs'
+            : 'text-[#475569] hover:text-[#0F172A]'
+        }`}
+      >
+        <Globe className="w-3 h-3" />
+        <span>オンライン専用デッキ</span>
+      </button>
+    </div>
+  );
 
   return (
-    <SubScreenShell titleJa="キャラクター編成" titleEn="CHARACTER DECK" save={save} onBack={onBack}>
+    <SubScreenShell
+      titleJa="キャラクター編成"
+      titleEn="CHARACTER DECK"
+      save={save}
+      onBack={onBack}
+      headerRightExtra={deckHeaderTabs}
+    >
       <div className="grid grid-cols-12 gap-3 h-full min-h-0">
         {/* Left: Deck Slots + Character Roster */}
         <div className="col-span-7 flex flex-col gap-2.5 min-h-0">
           {/* Active Deck */}
-          <div className="bg-[#E7EDF2] border-2 border-[#3E4856] rounded-xl p-2.5 shrink-0">
-            <div className="flex items-center justify-between mb-1.5">
+          <div
+            className={`border-2 border-[#3E4856] rounded-xl p-2.5 shrink-0 ${
+              deckTarget === 'ONLINE' ? 'bg-[#E0F2FE]' : 'bg-[#E7EDF2]'
+            }`}
+          >
+            <div className="flex items-center justify-between mb-1.5 gap-2">
               <span className="text-xs font-extrabold text-[#334155]">
-                出撃デッキ（現在 {save.deckIds.length}/5体）
+                {deckTarget === 'ONLINE'
+                  ? `オンライン対戦デッキ（${activeDeckIds.length}/5体 · 敵キャラ編成可）`
+                  : `通常 / オフラインデッキ（${activeDeckIds.length}/5体）`}
               </span>
-              <span className="text-[10px] font-semibold text-[#64748B]">
-                タップで詳細確認 · ×で外す
-              </span>
+              {deckTarget === 'ONLINE' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    onCopyNormalToOnline();
+                  }}
+                  className="text-[10px] font-extrabold text-[#0369A1] bg-white border border-[#7DD3FC] rounded-md px-2 py-0.5 hover:bg-[#F0F9FF] cursor-pointer shrink-0"
+                >
+                  通常デッキをコピー
+                </button>
+              ) : (
+                <span className="text-[10px] font-semibold text-[#64748B]">
+                  タップで詳細 · ×で外す
+                </span>
+              )}
             </div>
             <div className="grid grid-cols-5 gap-1.5">
               {[0, 1, 2, 3, 4].map((slotIdx) => {
-                const catId = save.deckIds[slotIdx];
+                const catId = activeDeckIds[slotIdx];
                 const cat = CAT_UNITS.find((c) => c.id === catId);
                 const isInspected = cat?.id === selectedCat.id;
                 return (
@@ -692,14 +790,14 @@ export const DeckView: React.FC<{
                             {cat.name}
                           </span>
                         </button>
-                        {save.deckIds.length > 1 && (
+                        {activeDeckIds.length > 1 && (
                           <button
                             type="button"
                             aria-label={`${cat.name}をデッキから外す`}
                             onClick={(e) => {
                               e.stopPropagation();
                               sound.playClick();
-                              onToggleDeckCat(cat.id);
+                              onToggleDeckCat(cat.id, deckTarget);
                             }}
                             className="absolute -top-1.5 -right-1.5 w-4.5 h-4.5 rounded-full bg-[#EF4444] text-white border border-[#3E4856] flex items-center justify-center cursor-pointer hover:brightness-110"
                           >
@@ -720,9 +818,11 @@ export const DeckView: React.FC<{
           <div className="flex-1 min-h-0 overflow-y-auto pr-1 grid grid-cols-2 gap-2 content-start">
             {CAT_UNITS.map((cat) => {
               const unlocked = save.unlockedCatIds.includes(cat.id);
-              const inDeck = save.deckIds.includes(cat.id);
+              const inDeck = activeDeckIds.includes(cat.id);
               const isInspected = cat.id === selectedCat.id;
               const lv = save.catLevels[cat.id] ?? 1;
+              const blockedOffline = deckTarget === 'OFFLINE' && Boolean(cat.onlineOnly);
+
               return (
                 <div
                   key={cat.id}
@@ -732,7 +832,9 @@ export const DeckView: React.FC<{
                       : !unlocked
                       ? 'border-[#94A3B8] bg-slate-200/75 opacity-75'
                       : inDeck
-                      ? 'border-[#3E4856] bg-[#FCE09B]'
+                      ? deckTarget === 'ONLINE'
+                        ? 'border-[#3E4856] bg-[#BAE6FD]'
+                        : 'border-[#3E4856] bg-[#FCE09B]'
                       : 'border-[#3E4856] bg-white hover:bg-[#F8FAFC]'
                   }`}
                 >
@@ -751,44 +853,52 @@ export const DeckView: React.FC<{
                           {cat.name}
                         </span>
                       </div>
-                      <div className="text-[10px] font-bold text-[#475569] flex items-center gap-1.5">
+                      <div className="text-[10px] font-bold text-[#475569] flex items-center gap-1 flex-wrap">
                         <span>{unlocked ? `Lv.${lv}` : '未解放'}</span>
                         <span>·</span>
                         <span className="font-num">{cat.cost}円</span>
-                        {cat.strongAgainst && (
+                        {cat.onlineOnly ? (
+                          <span className="text-[#0369A1]">· オンライン専用</span>
+                        ) : cat.strongAgainst ? (
                           <span className="text-[#B45309]">· 特効</span>
-                        )}
+                        ) : null}
                       </div>
                     </div>
                   </button>
 
                   {unlocked && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sound.playClick();
-                        setSelectedCatId(cat.id);
-                        onToggleDeckCat(cat.id);
-                      }}
-                      disabled={
-                        (inDeck && save.deckIds.length <= 1) ||
-                        (!inDeck && save.deckIds.length >= 5)
-                      }
-                      className={`px-2 py-1 rounded-lg border border-[#3E4856] text-[10px] font-extrabold shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                        inDeck
-                          ? 'bg-[#22C55E] text-white'
-                          : 'bg-white text-[#0F172A] hover:bg-[#FFFBEB]'
-                      }`}
-                    >
-                      {inDeck ? (
-                        <span className="flex items-center gap-0.5">
-                          <Check className="w-3 h-3" />
-                          編成
-                        </span>
-                      ) : (
-                        '+追加'
-                      )}
-                    </button>
+                    blockedOffline ? (
+                      <span className="px-1.5 py-1 rounded-lg bg-[#E0F2FE] border border-[#7DD3FC] text-[9px] font-extrabold text-[#0369A1] shrink-0">
+                        限定
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          setSelectedCatId(cat.id);
+                          onToggleDeckCat(cat.id, deckTarget);
+                        }}
+                        disabled={
+                          (inDeck && activeDeckIds.length <= 1) ||
+                          (!inDeck && activeDeckIds.length >= 5)
+                        }
+                        className={`px-2 py-1 rounded-lg border border-[#3E4856] text-[10px] font-extrabold shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                          inDeck
+                            ? 'bg-[#22C55E] text-white'
+                            : 'bg-white text-[#0F172A] hover:bg-[#FFFBEB]'
+                        }`}
+                      >
+                        {inDeck ? (
+                          <span className="flex items-center gap-0.5">
+                            <Check className="w-3 h-3" />
+                            編成
+                          </span>
+                        ) : (
+                          '+追加'
+                        )}
+                      </button>
+                    )
                   )}
                 </div>
               );
@@ -809,6 +919,11 @@ export const DeckView: React.FC<{
                   <span className="px-1.5 py-0.5 rounded bg-[#FCE09B] border border-[#3E4856] text-[10px] font-extrabold text-[#0F172A]">
                     {selectedCat.rarity}
                   </span>
+                  {selectedCat.onlineOnly && (
+                    <span className="px-1.5 py-0.5 rounded bg-[#E0F2FE] border border-[#0284C7] text-[10px] font-extrabold text-[#0369A1]">
+                      オンライン専用
+                    </span>
+                  )}
                   <span className="text-[10px] font-bold tracking-wider text-[#64748B] truncate">
                     {selectedCat.englishName}
                   </span>
@@ -912,12 +1027,19 @@ export const DeckView: React.FC<{
             <div className="flex flex-col gap-1">
               <div
                 className={`border rounded-lg px-2.5 py-1 text-[11px] font-bold ${
-                  traitInfo
+                  selectedCat.onlineOnly
+                    ? 'bg-[#E0F2FE] border-[#7DD3FC] text-[#0369A1]'
+                    : traitInfo
                     ? traitInfo.colorClass
                     : 'bg-slate-50 border-slate-200 text-[#475569]'
                 }`}
               >
-                特性: {traitInfo ? traitInfo.label : '特殊属性なし（汎用ステータス型）'}
+                特性:{' '}
+                {selectedCat.onlineOnly
+                  ? 'オンライン対戦専用キャラ（オフライン出撃不可）'
+                  : traitInfo
+                  ? traitInfo.label
+                  : '特殊属性なし（汎用ステータス型）'}
               </div>
               <div className="text-[10px] font-semibold text-[#64748B] px-1">
                 オンライン統一ルール(Lv.10)時：HP{' '}
@@ -932,13 +1054,24 @@ export const DeckView: React.FC<{
             <div className="w-full rounded-xl py-2 bg-slate-200 border-2 border-[#94A3B8] text-center text-xs font-extrabold text-[#475569]">
               ガチャで獲得後に編成可能
             </div>
+          ) : isRestrictedOnlineOnly ? (
+            <button
+              type="button"
+              onClick={() => {
+                sound.playClick();
+                setDeckTarget('ONLINE');
+              }}
+              className="w-full rounded-xl py-2 border-2 border-[#3E4856] bg-[#BAE6FD] hover:bg-[#7DD3FC] text-xs font-extrabold text-[#0F172A] cursor-pointer"
+            >
+              オンライン専用デッキに切り替えて編成する →
+            </button>
           ) : isSelectedInDeck ? (
             <button
               type="button"
               disabled={!canRemoveFromDeck}
               onClick={() => {
                 sound.playClick();
-                onToggleDeckCat(selectedCat.id);
+                onToggleDeckCat(selectedCat.id, deckTarget);
               }}
               className={`w-full rounded-xl py-2 border-2 border-[#3E4856] text-xs font-extrabold transition-all ${
                 canRemoveFromDeck
@@ -954,7 +1087,7 @@ export const DeckView: React.FC<{
               disabled={!canAddToDeck}
               onClick={() => {
                 sound.playUpgrade();
-                onToggleDeckCat(selectedCat.id);
+                onToggleDeckCat(selectedCat.id, deckTarget);
               }}
               className={`w-full rounded-xl py-2 border-2 border-[#3E4856] text-xs font-extrabold transition-all ${
                 canAddToDeck
@@ -974,15 +1107,21 @@ export const DeckView: React.FC<{
 /* 4. GACHA */
 export const GachaView: React.FC<{
   save: GameSaveState;
-  onPullGacha: (mode: 'CATFOOD' | 'RARE_TICKET' | 'NORMAL_TICKET') => string | null;
+  onPullGacha: (
+    mode: 'CATFOOD' | 'RARE_TICKET' | 'NORMAL_TICKET',
+    banner: 'CAT' | 'ENEMY'
+  ) => string | null;
   onBack: () => void;
 }> = ({ save, onPullGacha, onBack }) => {
   const [pulledId, setPulledId] = useState<string | null>(null);
 
   const pulledUnit = CAT_UNITS.find((c) => c.id === pulledId);
 
-  const triggerPull = (mode: 'CATFOOD' | 'RARE_TICKET' | 'NORMAL_TICKET') => {
-    const id = onPullGacha(mode);
+  const triggerPull = (
+    mode: 'CATFOOD' | 'RARE_TICKET' | 'NORMAL_TICKET',
+    banner: 'CAT' | 'ENEMY'
+  ) => {
+    const id = onPullGacha(mode, banner);
     if (id) {
       sound.playVictory();
       setPulledId(id);
@@ -991,78 +1130,169 @@ export const GachaView: React.FC<{
 
   return (
     <SubScreenShell titleJa="渋にゃんガチャ" titleEn="GACHA" save={save} onBack={onBack}>
-      <div className="grid grid-cols-12 gap-3 h-full items-center">
-        <div className="col-span-7 bg-[#E7EDF2] border-2 border-[#3E4856] rounded-2xl p-4 flex flex-col justify-between h-full">
-          <div>
-            <div className="text-xs font-bold text-[#B45309] mb-1">PICKUP EVENT</div>
-            <h2 className="text-lg sm:text-xl font-extrabold text-[#0F172A] mb-1">
-              超激レア出現！渋猫祭ガチャ
-            </h2>
-            <p className="text-xs text-[#334155] mb-3">
-              引いたキャラクターは「貯蔵庫 / STORAGE」に送られます。レア以上の渋にゃんを狙おう！
-            </p>
+      <div className="grid grid-cols-12 gap-3 h-full min-h-0">
+        {/* Left: Two Separate Gacha Frames */}
+        <div className="col-span-7 flex flex-col gap-2.5 h-full min-h-0">
+          {/* Frame 1: Ally Cat Gacha */}
+          <div className="flex-1 min-h-0 bg-[#E7EDF2] border-2 border-[#3E4856] rounded-2xl p-3 flex flex-col justify-between shadow-[0_2px_0_#BAC4CF]">
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-0.5">
+                <span className="text-[10px] font-extrabold text-[#B45309]">
+                  PICKUP EVENT · 味方ガチャ
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-[#FCE09B] border border-[#3E4856] text-[9px] font-extrabold text-[#0F172A]">
+                  通常・オンライン両用
+                </span>
+              </div>
+              <h2 className="text-base font-extrabold text-[#0F172A] leading-tight">
+                超激レア出現！渋猫祭ガチャ
+              </h2>
+              <p className="text-[11px] text-[#334155] mt-0.5">
+                渋にゃん軍団の仲間が排出されます（貯蔵庫へ送られます）。
+              </p>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 mt-2">
+              <button
+                type="button"
+                disabled={save.catFood < 150}
+                onClick={() => triggerPull('CATFOOD', 'CAT')}
+                className={`rounded-xl py-2 px-1.5 border-2 border-[#3E4856] flex flex-col items-center cursor-pointer ${
+                  save.catFood >= 150 ? 'shibu-cta' : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                }`}
+              >
+                <span className="text-xs font-extrabold">レアガチャ</span>
+                <span className="font-num text-[10px] font-bold">ネコカン 150</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={save.rareTickets < 1}
+                onClick={() => triggerPull('RARE_TICKET', 'CAT')}
+                className={`rounded-xl py-2 px-1.5 border-2 border-[#3E4856] flex flex-col items-center cursor-pointer ${
+                  save.rareTickets >= 1
+                    ? 'bg-[#FCE09B] hover:brightness-105'
+                    : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                }`}
+              >
+                <span className="text-xs font-extrabold">レアチケ使用</span>
+                <span className="font-num text-[10px] font-bold">所持 {save.rareTickets}枚</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={save.normalTickets < 1}
+                onClick={() => triggerPull('NORMAL_TICKET', 'CAT')}
+                className={`rounded-xl py-2 px-1.5 border-2 border-[#3E4856] flex flex-col items-center cursor-pointer ${
+                  save.normalTickets >= 1
+                    ? 'bg-white hover:bg-slate-50'
+                    : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                }`}
+              >
+                <span className="text-xs font-extrabold">にゃんチケ</span>
+                <span className="font-num text-[10px] font-bold">所持 {save.normalTickets}枚</span>
+              </button>
+            </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              disabled={save.catFood < 150}
-              onClick={() => triggerPull('CATFOOD')}
-              className={`rounded-xl py-2.5 px-2 border-2 border-[#3E4856] flex flex-col items-center cursor-pointer ${
-                save.catFood >= 150 ? 'shibu-cta' : 'bg-slate-200 text-slate-500 cursor-not-allowed'
-              }`}
-            >
-              <span className="text-xs font-extrabold">レアガチャ</span>
-              <span className="font-num text-[11px] font-bold">ネコカン 150</span>
-            </button>
+          {/* Frame 2: Separate Enemy Character Gacha */}
+          <div className="flex-1 min-h-0 bg-[#E0F2FE] border-2 border-[#3E4856] rounded-2xl p-3 flex flex-col justify-between shadow-[0_2px_0_#7DD3FC]">
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-0.5">
+                <span className="text-[10px] font-extrabold text-[#0369A1]">
+                  SPECIAL BANNER · 別枠ガチャ
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-[#BAE6FD] border border-[#0284C7] text-[9px] font-extrabold text-[#0369A1]">
+                  オンライン対戦専用
+                </span>
+              </div>
+              <h2 className="text-base font-extrabold text-[#0F172A] leading-tight">
+                敵キャラ専用スカウトガチャ
+              </h2>
+              <p className="text-[11px] text-[#334155] mt-0.5">
+                全8種の敵モブ・ボスのみが出現！オンライン専用デッキで編成可能。
+              </p>
+            </div>
 
-            <button
-              type="button"
-              disabled={save.rareTickets < 1}
-              onClick={() => triggerPull('RARE_TICKET')}
-              className={`rounded-xl py-2.5 px-2 border-2 border-[#3E4856] flex flex-col items-center cursor-pointer ${
-                save.rareTickets >= 1
-                  ? 'bg-[#FCE09B] hover:brightness-105'
-                  : 'bg-slate-200 text-slate-500 cursor-not-allowed'
-              }`}
-            >
-              <span className="text-xs font-extrabold">レアチケ使用</span>
-              <span className="font-num text-[11px] font-bold">所持 {save.rareTickets}枚</span>
-            </button>
+            <div className="grid grid-cols-3 gap-2 mt-2">
+              <button
+                type="button"
+                disabled={save.catFood < 150}
+                onClick={() => triggerPull('CATFOOD', 'ENEMY')}
+                className={`rounded-xl py-2 px-1.5 border-2 border-[#3E4856] flex flex-col items-center cursor-pointer ${
+                  save.catFood >= 150
+                    ? 'bg-[#38BDF8] text-[#0F172A] shadow-[0_2px_0_#0284C7] hover:brightness-105'
+                    : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                }`}
+              >
+                <span className="text-xs font-extrabold">敵スカウト</span>
+                <span className="font-num text-[10px] font-bold">ネコカン 150</span>
+              </button>
 
-            <button
-              type="button"
-              disabled={save.normalTickets < 1}
-              onClick={() => triggerPull('NORMAL_TICKET')}
-              className={`rounded-xl py-2.5 px-2 border-2 border-[#3E4856] flex flex-col items-center cursor-pointer ${
-                save.normalTickets >= 1
-                  ? 'bg-white hover:bg-slate-50'
-                  : 'bg-slate-200 text-slate-500 cursor-not-allowed'
-              }`}
-            >
-              <span className="text-xs font-extrabold">にゃんチケ</span>
-              <span className="font-num text-[11px] font-bold">所持 {save.normalTickets}枚</span>
-            </button>
+              <button
+                type="button"
+                disabled={save.rareTickets < 1}
+                onClick={() => triggerPull('RARE_TICKET', 'ENEMY')}
+                className={`rounded-xl py-2 px-1.5 border-2 border-[#3E4856] flex flex-col items-center cursor-pointer ${
+                  save.rareTickets >= 1
+                    ? 'bg-[#BAE6FD] hover:brightness-105'
+                    : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                }`}
+              >
+                <span className="text-xs font-extrabold">レアチケ使用</span>
+                <span className="font-num text-[10px] font-bold">所持 {save.rareTickets}枚</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={save.normalTickets < 1}
+                onClick={() => triggerPull('NORMAL_TICKET', 'ENEMY')}
+                className={`rounded-xl py-2 px-1.5 border-2 border-[#3E4856] flex flex-col items-center cursor-pointer ${
+                  save.normalTickets >= 1
+                    ? 'bg-white hover:bg-slate-50'
+                    : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                }`}
+              >
+                <span className="text-xs font-extrabold">にゃんチケ</span>
+                <span className="font-num text-[10px] font-bold">EX敵 / {save.normalTickets}枚</span>
+              </button>
+            </div>
           </div>
         </div>
 
+        {/* Right: Pull Result Panel */}
         <div className="col-span-5 bg-white border-2 border-[#3E4856] rounded-2xl p-4 h-full flex flex-col items-center justify-center text-center">
           {pulledUnit ? (
             <>
-              <span className="text-[11px] font-extrabold text-[#D97706] mb-1">
-                {pulledUnit.rarity} 獲得！
-              </span>
-              <CatSprite catId={pulledUnit.id} size={74} className="animate-float-slow mb-1" />
+              <div className="flex items-center gap-1.5 mb-1">
+                <span className="text-[11px] font-extrabold text-[#D97706]">
+                  {pulledUnit.rarity} 獲得！
+                </span>
+                {pulledUnit.onlineOnly ? (
+                  <span className="px-1.5 py-0.5 rounded bg-[#E0F2FE] border border-[#0284C7] text-[10px] font-extrabold text-[#0369A1]">
+                    敵キャラ · オンライン専用
+                  </span>
+                ) : (
+                  <span className="px-1.5 py-0.5 rounded bg-[#FEF3C7] border border-[#D97706] text-[10px] font-extrabold text-[#92400E]">
+                    味方キャラ
+                  </span>
+                )}
+              </div>
+              <CatSprite catId={pulledUnit.id} size={78} className="animate-float-slow mb-1.5" />
               <div className="text-base font-extrabold text-[#0F172A]">{pulledUnit.name}</div>
               <div className="text-[11px] text-[#475569] mt-0.5">
-                貯蔵庫に保管されました
+                {pulledUnit.onlineOnly
+                  ? '貯蔵庫から解放後、オンライン専用デッキで編成可能'
+                  : '貯蔵庫に保管されました'}
               </div>
             </>
           ) : (
             <>
               <Sparkles className="w-9 h-9 text-[#D97706] mb-2" />
               <div className="text-sm font-bold text-[#334155]">カプセル待機中</div>
-              <div className="text-xs text-[#64748B] mt-1">左のボタンからガチャを回そう</div>
+              <div className="text-xs text-[#64748B] mt-1">
+                左の「味方枠」または「敵キャラ別枠」からガチャを回そう
+              </div>
             </>
           )}
         </div>
@@ -1098,7 +1328,14 @@ export const StorageView: React.FC<{
                 <div className="flex items-center gap-2 min-w-0">
                   <CatSprite catId={cat.id} size={42} />
                   <div className="min-w-0">
-                    <div className="text-xs sm:text-sm font-extrabold truncate">{cat.name}</div>
+                    <div className="flex items-center gap-1">
+                      <span className="text-xs sm:text-sm font-extrabold truncate">{cat.name}</span>
+                      {cat.onlineOnly && (
+                        <span className="px-1 py-0.2 rounded bg-[#E0F2FE] border border-[#7DD3FC] text-[9px] font-extrabold text-[#0369A1] shrink-0">
+                          オンライン専用
+                        </span>
+                      )}
+                    </div>
                     <div className="text-[10px] font-bold text-[#475569]">{cat.rarity}</div>
                   </div>
                 </div>
@@ -1587,50 +1824,197 @@ export const GamatotoView: React.FC<{
 export const MissionsView: React.FC<{
   save: GameSaveState;
   onClaimMission: (missionId: string) => void;
+  onClaimAllMissions: () => void;
   onBack: () => void;
-}> = ({ save, onClaimMission, onBack }) => (
-  <SubScreenShell titleJa="ミッション" titleEn="MISSIONS" save={save} onBack={onBack}>
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-      {MISSIONS.map((m) => {
-        const progress = Math.min(m.targetCount, save.stats[m.progressKey]);
-        const claimed = save.claimedMissionIds.includes(m.id);
-        const ready = progress >= m.targetCount && !claimed;
-        return (
-          <div
-            key={m.id}
-            className="bg-white border-2 border-[#3E4856] rounded-xl p-3 flex items-center justify-between gap-2"
-          >
-            <div>
-              <div className="text-sm font-extrabold text-[#0F172A]">{m.title}</div>
-              <div className="text-xs text-[#475569]">{m.description}</div>
-              <div className="font-num text-[11px] font-bold text-[#334155] mt-1">
-                進捗: {progress}/{m.targetCount} · 報酬: {m.rewardAmount}{' '}
-                {m.rewardType === 'XP' ? 'XP' : m.rewardType === 'CATFOOD' ? 'ネコカン' : 'チケ'}
-              </div>
-            </div>
+}> = ({ save, onClaimMission, onClaimAllMissions, onBack }) => {
+  const [category, setCategory] = useState<'ALL' | MissionCategory>('ALL');
+
+  const categoryLabels: Record<'ALL' | MissionCategory, string> = {
+    ALL: 'すべて',
+    BATTLE: 'バトル',
+    STAGE: 'ステージ',
+    GROWTH: '育成・ガチャ',
+    EXPEDITION: 'ガマトト',
+  };
+
+  const categoryBadgeStyle: Record<MissionCategory, string> = {
+    BATTLE: 'bg-[#FEE2E2] text-[#991B1B] border-[#FCA5A5]',
+    STAGE: 'bg-[#E0E7FF] text-[#3730A3] border-[#A5B4FC]',
+    GROWTH: 'bg-[#FEF3C7] text-[#92400E] border-[#FCD34D]',
+    EXPEDITION: 'bg-[#D1FAE5] text-[#065F46] border-[#6EE7B7]',
+  };
+
+  const formatReward = (m: MissionItem) => {
+    switch (m.rewardType) {
+      case 'XP':
+        return `${m.rewardAmount.toLocaleString()} XP`;
+      case 'CATFOOD':
+        return `ネコカン ×${m.rewardAmount}`;
+      case 'NORMAL_TICKET':
+        return `にゃんチケ ×${m.rewardAmount}`;
+      case 'TICKET':
+        return `レアチケ ×${m.rewardAmount}`;
+      case 'ITEM': {
+        const itemName =
+          SHOP_ITEMS.find((it) => it.id === m.rewardItemId)?.name ?? 'アイテム';
+        return `${itemName} ×${m.rewardAmount}`;
+      }
+    }
+  };
+
+  const enriched = MISSIONS.map((m) => {
+    const rawProgress = getMissionProgress(m, save);
+    const progress = Math.min(m.targetCount, rawProgress);
+    const claimed = save.claimedMissionIds.includes(m.id);
+    const ready = progress >= m.targetCount && !claimed;
+    const pct = Math.min(100, Math.round((progress / m.targetCount) * 100));
+    return { m, progress, claimed, ready, pct };
+  });
+
+  const totalClaimable = enriched.filter((e) => e.ready).length;
+  const totalClaimed = enriched.filter((e) => e.claimed).length;
+
+  const filtered = enriched
+    .filter((e) => category === 'ALL' || e.m.category === category)
+    .sort((a, b) => {
+      if (a.ready !== b.ready) return a.ready ? -1 : 1;
+      if (a.claimed !== b.claimed) return a.claimed ? 1 : -1;
+      return b.pct - a.pct;
+    });
+
+  return (
+    <SubScreenShell titleJa="ミッション" titleEn="MISSIONS" save={save} onBack={onBack}>
+      <div className="flex flex-col gap-2.5 h-full min-h-0">
+        {/* Top Summary + Filter Tabs + Claim All */}
+        <div className="bg-[#E7EDF2] border-2 border-[#3E4856] rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {(['ALL', 'BATTLE', 'STAGE', 'GROWTH', 'EXPEDITION'] as const).map((cat) => {
+              const active = category === cat;
+              const catReadyCount = enriched.filter(
+                (e) => e.ready && (cat === 'ALL' || e.m.category === cat)
+              ).length;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setCategory(cat);
+                  }}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-extrabold border-2 transition-colors cursor-pointer flex items-center gap-1 ${
+                    active
+                      ? 'bg-[#FCE09B] border-[#3E4856] text-[#0F172A]'
+                      : 'bg-white border-[#CBD5E1] text-[#475569] hover:bg-slate-50'
+                  }`}
+                >
+                  <span>{categoryLabels[cat]}</span>
+                  {catReadyCount > 0 && (
+                    <span className="bg-[#DC2626] text-white font-num text-[9px] px-1 rounded">
+                      {catReadyCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <span className="font-num text-xs font-extrabold text-[#334155]">
+              達成 {totalClaimed}/{MISSIONS.length}
+            </span>
             <button
               type="button"
-              disabled={!ready}
+              disabled={totalClaimable === 0}
               onClick={() => {
                 sound.playVictory();
-                onClaimMission(m.id);
+                onClaimAllMissions();
               }}
-              className={`rounded-xl px-3 py-2 border-2 border-[#3E4856] text-xs font-extrabold shrink-0 ${
-                claimed
-                  ? 'bg-slate-200 text-slate-500 cursor-default'
-                  : ready
+              className={`rounded-lg px-3 py-1 border-2 border-[#3E4856] text-xs font-extrabold transition-colors ${
+                totalClaimable > 0
                   ? 'shibu-cta cursor-pointer'
-                  : 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                  : 'bg-slate-200 text-slate-400 border-[#CBD5E1] cursor-not-allowed'
               }`}
             >
-              {claimed ? '受取済' : ready ? '受取' : '未達成'}
+              一括受取 ({totalClaimable})
             </button>
           </div>
-        );
-      })}
-    </div>
-  </SubScreenShell>
-);
+        </div>
+
+        {/* Mission Grid */}
+        <div className="flex-1 min-h-0 overflow-y-auto pr-1 grid grid-cols-1 sm:grid-cols-2 gap-2.5 content-start">
+          {filtered.map(({ m, progress, claimed, ready, pct }) => (
+            <div
+              key={m.id}
+              className={`border-2 rounded-xl p-3 flex items-center justify-between gap-2.5 transition-colors ${
+                ready
+                  ? 'bg-[#FFFBEB] border-[#D97706] shadow-[0_2px_0_#D97706]'
+                  : claimed
+                  ? 'bg-slate-50 border-[#CBD5E1] opacity-75'
+                  : 'bg-white border-[#3E4856]'
+              }`}
+            >
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-1.5 mb-0.5">
+                  <span
+                    className={`text-[9px] font-extrabold px-1.5 py-0.2 rounded border ${categoryBadgeStyle[m.category]}`}
+                  >
+                    {categoryLabels[m.category]}
+                  </span>
+                  <div className="text-sm font-extrabold text-[#0F172A] truncate">
+                    {m.title}
+                  </div>
+                </div>
+                <div className="text-[11px] text-[#475569] leading-snug">{m.description}</div>
+
+                {/* Progress Bar */}
+                <div className="mt-1.5 flex items-center gap-2">
+                  <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden border border-slate-300">
+                    <div
+                      className={`h-full transition-all ${
+                        claimed
+                          ? 'bg-[#16A34A]'
+                          : ready
+                          ? 'bg-[#D97706]'
+                          : 'bg-[#0284C7]'
+                      }`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  <span className="font-num text-[10px] font-extrabold text-[#334155] shrink-0">
+                    {progress}/{m.targetCount}
+                  </span>
+                </div>
+
+                <div className="mt-1 flex items-center gap-1 text-[11px] font-extrabold text-[#B45309]">
+                  <Gift className="w-3 h-3 shrink-0" />
+                  <span>報酬: {formatReward(m)}</span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={!ready}
+                onClick={() => {
+                  sound.playVictory();
+                  onClaimMission(m.id);
+                }}
+                className={`rounded-xl px-3 py-2 border-2 text-xs font-extrabold shrink-0 ${
+                  claimed
+                    ? 'bg-slate-200 border-[#CBD5E1] text-slate-500 cursor-default'
+                    : ready
+                    ? 'shibu-cta border-[#3E4856] cursor-pointer'
+                    : 'bg-slate-100 border-[#CBD5E1] text-slate-400 cursor-not-allowed'
+                }`}
+              >
+                {claimed ? '受取済' : ready ? '受取' : '未達成'}
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+    </SubScreenShell>
+  );
+};
 
 /* 8. SHOP */
 export const ShopView: React.FC<{
@@ -1639,6 +2023,10 @@ export const ShopView: React.FC<{
   onBack: () => void;
 }> = ({ save, onBuyItem, onBack }) => (
   <SubScreenShell titleJa="アイテムショップ" titleEn="ITEM SHOP" save={save} onBack={onBack}>
+    <div className="mb-2.5 bg-[#E7EDF2] border-2 border-[#3E4856] rounded-xl px-3 py-2 text-xs font-bold text-[#334155] flex items-center gap-2">
+      <Sparkles className="w-4 h-4 text-[#D97706] shrink-0" />
+      <span>購入したアイテムは「戦闘開始 → オフライン出撃ステージ選択」からON/OFFしてバトルに持ち込めます。</span>
+    </div>
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
       {SHOP_ITEMS.map((item) => {
         const canBuy = save.catFood >= item.priceCatFood;
@@ -1677,7 +2065,7 @@ export const ShopView: React.FC<{
   </SubScreenShell>
 );
 
-/* 9. PREMIUM, TICKETS, MENU */
+/* 9. PREMIUM, MENU */
 export const PremiumView: React.FC<{
   save: GameSaveState;
   onActivatePremium: () => void;
@@ -1713,103 +2101,468 @@ export const PremiumView: React.FC<{
   </SubScreenShell>
 );
 
-export const TicketsView: React.FC<{
-  save: GameSaveState;
-  onGoGacha: () => void;
-  onBack: () => void;
-}> = ({ save, onGoGacha, onBack }) => (
-  <SubScreenShell titleJa="チケット確認" titleEn="TICKETS" save={save} onBack={onBack}>
-    <div className="grid grid-cols-2 gap-3 h-full items-center">
-      <div className="bg-white border-2 border-[#3E4856] rounded-2xl p-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Ticket className="w-8 h-8 text-[#3E4856]" />
-          <div>
-            <div className="text-sm font-extrabold">にゃんこチケット</div>
-            <div className="font-num text-xl font-extrabold">{save.normalTickets} 枚</div>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            sound.playClick();
-            onGoGacha();
-          }}
-          className="shibu-btn rounded-xl px-3 py-2 text-xs font-bold cursor-pointer"
-        >
-          ガチャへ
-        </button>
-      </div>
-
-      <div className="bg-[#FFFBEB] border-2 border-[#3E4856] rounded-2xl p-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Gift className="w-8 h-8 text-[#D97706]" />
-          <div>
-            <div className="text-sm font-extrabold">レアチケット</div>
-            <div className="font-num text-xl font-extrabold text-[#B45309]">
-              {save.rareTickets} 枚
-            </div>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            sound.playClick();
-            onGoGacha();
-          }}
-          className="shibu-cta rounded-xl px-3 py-2 text-xs font-extrabold cursor-pointer"
-        >
-          ガチャへ
-        </button>
-      </div>
-    </div>
-  </SubScreenShell>
-);
-
 export const MenuView: React.FC<{
   save: GameSaveState;
+  onOpenEnemyGuide: () => void;
   onToggleSound: () => void;
   onResetSave: () => void;
   onBack: () => void;
-}> = ({ save, onToggleSound, onResetSave, onBack }) => (
-  <SubScreenShell titleJa="メニュー" titleEn="MENU" save={save} onBack={onBack}>
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-      <button
-        type="button"
-        onClick={onToggleSound}
-        className="bg-white border-2 border-[#3E4856] rounded-xl p-4 flex items-center justify-between cursor-pointer hover:bg-slate-50"
-      >
-        <div className="flex items-center gap-3">
-          {save.soundEnabled ? (
-            <Volume2 className="w-6 h-6 text-[#0F172A]" />
-          ) : (
-            <VolumeX className="w-6 h-6 text-[#94A3B8]" />
-          )}
-          <div className="text-left">
-            <div className="text-sm font-extrabold">サウンド効果 (SE)</div>
-            <div className="text-xs text-[#475569]">バトルやタップ時の効果音を切り替え</div>
-          </div>
-        </div>
-        <span className="font-bold text-xs px-2.5 py-1 rounded bg-[#E7EDF2] border border-[#3E4856]">
-          {save.soundEnabled ? 'ON' : 'OFF'}
-        </span>
-      </button>
+}> = ({ save, onOpenEnemyGuide, onToggleSound, onResetSave, onBack }) => {
+  const allEnemies = Object.values(ENEMY_UNITS);
+  const defeatedMap = save.defeatedEnemyCounts ?? {};
+  const discoveredCount = allEnemies.filter((e) => (defeatedMap[e.id] ?? 0) > 0).length;
+  const totalDefeated = Object.values(defeatedMap).reduce((sum, n) => sum + n, 0);
 
-      <button
-        type="button"
-        onClick={() => {
-          sound.playClick();
-          onResetSave();
-        }}
-        className="bg-white border-2 border-[#3E4856] rounded-xl p-4 flex items-center justify-between cursor-pointer hover:bg-rose-50"
-      >
-        <div className="flex items-center gap-3">
-          <RotateCcw className="w-6 h-6 text-[#DC2626]" />
-          <div className="text-left">
-            <div className="text-sm font-extrabold text-[#DC2626]">セーブデータ初期化</div>
-            <div className="text-xs text-[#475569]">ランク213・XP637・ネコカン402に戻す</div>
+  return (
+    <SubScreenShell titleJa="メニュー" titleEn="MENU" save={save} onBack={onBack}>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {/* Enemy Mob Encyclopedia Entry */}
+        <button
+          type="button"
+          onClick={() => {
+            sound.playClick();
+            onOpenEnemyGuide();
+          }}
+          className="sm:col-span-2 bg-[#FFFBEB] border-2 border-[#3E4856] rounded-xl p-4 flex items-center justify-between cursor-pointer hover:bg-[#FEF3C7] shadow-[0_2px_0_#D97706] transition-colors"
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-[#FCE09B] border-2 border-[#3E4856] flex items-center justify-center shrink-0">
+              <BookOpen className="w-6 h-6 text-[#92400E]" />
+            </div>
+            <div className="text-left">
+              <div className="text-base font-extrabold text-[#0F172A]">倒した敵モブ図鑑</div>
+              <div className="text-xs text-[#475569]">
+                遭遇・撃破した敵キャラのHP・能力値・細かい設定や属性別の絞り込みを確認
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-col items-end shrink-0 ml-2">
+            <span className="font-num text-xs font-extrabold px-2.5 py-1 rounded-lg bg-white border-2 border-[#3E4856] text-[#0F172A]">
+              解放 {discoveredCount}/{allEnemies.length} 種
+            </span>
+            <span className="font-num text-[10px] font-bold text-[#B45309] mt-1">
+              累計討伐 {totalDefeated} 体
+            </span>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={onToggleSound}
+          className="bg-white border-2 border-[#3E4856] rounded-xl p-4 flex items-center justify-between cursor-pointer hover:bg-slate-50"
+        >
+          <div className="flex items-center gap-3">
+            {save.soundEnabled ? (
+              <Volume2 className="w-6 h-6 text-[#0F172A]" />
+            ) : (
+              <VolumeX className="w-6 h-6 text-[#94A3B8]" />
+            )}
+            <div className="text-left">
+              <div className="text-sm font-extrabold">サウンド効果 (SE)</div>
+              <div className="text-xs text-[#475569]">バトルやタップ時の効果音を切り替え</div>
+            </div>
+          </div>
+          <span className="font-bold text-xs px-2.5 py-1 rounded bg-[#E7EDF2] border border-[#3E4856]">
+            {save.soundEnabled ? 'ON' : 'OFF'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            sound.playClick();
+            onResetSave();
+          }}
+          className="bg-white border-2 border-[#3E4856] rounded-xl p-4 flex items-center justify-between cursor-pointer hover:bg-rose-50"
+        >
+          <div className="flex items-center gap-3">
+            <RotateCcw className="w-6 h-6 text-[#DC2626]" />
+            <div className="text-left">
+              <div className="text-sm font-extrabold text-[#DC2626]">セーブデータ初期化</div>
+              <div className="text-xs text-[#475569]">ランク213・XP637・ネコカン402に戻す</div>
+            </div>
+          </div>
+        </button>
+      </div>
+    </SubScreenShell>
+  );
+};
+
+/* 10. ENEMY MOB ENCYCLOPEDIA */
+export const EnemyGuideView: React.FC<{
+  save: GameSaveState;
+  onBack: () => void;
+}> = ({ save, onBack }) => {
+  const allEnemies = Object.values(ENEMY_UNITS);
+  const defeatedMap = save.defeatedEnemyCounts ?? {};
+
+  const [traitFilter, setTraitFilter] = useState<'ALL' | Trait>('ALL');
+  const [onlyDefeated, setOnlyDefeated] = useState(false);
+
+  const traitMeta: Record<
+    Trait,
+    { label: string; shortLabel: string; badgeClass: string }
+  > = {
+    FLOATING: {
+      label: '浮いている敵',
+      shortLabel: '浮',
+      badgeClass: 'bg-[#E0F2FE] text-[#0369A1] border-[#7DD3FC]',
+    },
+    ZOMBIE: {
+      label: 'ゾンビ',
+      shortLabel: 'ゾンビ',
+      badgeClass: 'bg-[#EDE9FE] text-[#6D28D9] border-[#C4B5FD]',
+    },
+    RED: {
+      label: '赤い敵',
+      shortLabel: '赤',
+      badgeClass: 'bg-[#FFE4E6] text-[#BE123C] border-[#FDA4AF]',
+    },
+    NORMAL: {
+      label: '白い敵',
+      shortLabel: '白',
+      badgeClass: 'bg-[#F1F5F9] text-[#334155] border-[#CBD5E1]',
+    },
+  };
+
+  const filterTabs: { key: 'ALL' | Trait; label: string }[] = [
+    { key: 'ALL', label: 'すべて' },
+    { key: 'FLOATING', label: '浮いている敵' },
+    { key: 'ZOMBIE', label: 'ゾンビ' },
+    { key: 'RED', label: '赤い敵' },
+    { key: 'NORMAL', label: '白い敵' },
+  ];
+
+  const filteredEnemies = allEnemies.filter((enemy) => {
+    if (traitFilter !== 'ALL' && !getEnemyTraits(enemy).includes(traitFilter)) return false;
+    if (onlyDefeated && (defeatedMap[enemy.id] ?? 0) <= 0) return false;
+    return true;
+  });
+
+  const [selectedId, setSelectedId] = useState<string>(allEnemies[0]?.id ?? 'wanko');
+  const selectedEnemy =
+    filteredEnemies.find((e) => e.id === selectedId) ?? filteredEnemies[0] ?? null;
+
+  const discoveredTotal = allEnemies.filter((e) => (defeatedMap[e.id] ?? 0) > 0).length;
+
+  const getSpeedLabel = (spd: number) =>
+    spd >= 62 ? '速い' : spd >= 45 ? '普通' : '鈍足';
+  const getSizeLabel = (sz: 'sm' | 'md' | 'lg') =>
+    sz === 'lg' ? '大型' : sz === 'md' ? '中型' : '小型';
+
+  const selectedDefeatedCount = selectedEnemy ? defeatedMap[selectedEnemy.id] ?? 0 : 0;
+  const isSelectedDiscovered = selectedDefeatedCount > 0;
+  const selectedDps = selectedEnemy
+    ? Math.round((selectedEnemy.atk * 1000) / selectedEnemy.attackIntervalMs)
+    : 0;
+  const appearingStages = selectedEnemy
+    ? STAGES.filter((st) => st.waves.some((w) => w.enemyId === selectedEnemy.id))
+    : [];
+  const counterCats = selectedEnemy
+    ? CAT_UNITS.filter(
+        (c) => c.strongAgainst && getEnemyTraits(selectedEnemy).includes(c.strongAgainst)
+      )
+    : [];
+
+  return (
+    <SubScreenShell titleJa="敵モブ図鑑" titleEn="ENEMY ENCYCLOPEDIA" save={save} onBack={onBack}>
+      <div className="flex flex-col gap-2.5 h-full min-h-0">
+        {/* Top Filter & Discovery Summary Bar */}
+        <div className="bg-[#E7EDF2] border-2 border-[#3E4856] rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {filterTabs.map((tab) => {
+              const active = traitFilter === tab.key;
+              const count = allEnemies.filter(
+                (e) =>
+                  (tab.key === 'ALL' || getEnemyTraits(e).includes(tab.key)) &&
+                  (!onlyDefeated || (defeatedMap[e.id] ?? 0) > 0)
+              ).length;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setTraitFilter(tab.key);
+                  }}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-extrabold border-2 transition-colors cursor-pointer flex items-center gap-1 ${
+                    active
+                      ? 'bg-[#FCE09B] border-[#3E4856] text-[#0F172A]'
+                      : 'bg-white border-[#CBD5E1] text-[#475569] hover:bg-slate-50'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span className="font-num text-[10px] opacity-75">({count})</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                sound.playClick();
+                setOnlyDefeated((v) => !v);
+              }}
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-extrabold border-2 cursor-pointer transition-colors ${
+                onlyDefeated
+                  ? 'bg-[#A7F3D0] border-[#3E4856] text-[#0F172A]'
+                  : 'bg-white border-[#CBD5E1] text-[#475569]'
+              }`}
+            >
+              討伐済のみ
+            </button>
+            <span className="font-num text-xs font-extrabold text-[#334155]">
+              図鑑 {discoveredTotal}/{allEnemies.length}
+            </span>
           </div>
         </div>
-      </button>
-    </div>
-  </SubScreenShell>
-);
+
+        {/* Main 2-Column Content */}
+        <div className="grid grid-cols-12 gap-3 flex-1 min-h-0">
+          {/* Left: Enemy Grid */}
+          <div className="col-span-6 flex flex-col min-h-0">
+            {filteredEnemies.length === 0 ? (
+              <div className="flex-1 bg-white border-2 border-[#CBD5E1] rounded-2xl p-6 flex flex-col items-center justify-center text-center">
+                <Lock className="w-8 h-8 text-[#94A3B8] mb-2" />
+                <div className="text-sm font-extrabold text-[#334155]">
+                  該当する敵モブがまだいません
+                </div>
+                <div className="text-xs text-[#64748B] mt-1">
+                  バトルで敵を倒すか、絞り込み条件を変更してください。
+                </div>
+              </div>
+            ) : (
+              <div className="flex-1 min-h-0 overflow-y-auto pr-1 grid grid-cols-2 gap-2 content-start">
+                {filteredEnemies.map((enemy) => {
+                  const defeatedCount = defeatedMap[enemy.id] ?? 0;
+                  const discovered = defeatedCount > 0;
+                  const isSelected = selectedEnemy?.id === enemy.id;
+                  const eTraits = getEnemyTraits(enemy);
+
+                  return (
+                    <button
+                      key={enemy.id}
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        setSelectedId(enemy.id);
+                      }}
+                      className={`rounded-xl border-2 p-2 text-left flex items-center gap-2 transition-all cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#FFFBEB] border-[#D97706] shadow-[0_2px_0_#D97706]'
+                          : discovered
+                          ? 'bg-white border-[#3E4856] hover:bg-slate-50'
+                          : 'bg-slate-100 border-[#CBD5E1] hover:bg-slate-200/70'
+                      }`}
+                    >
+                      <div className="w-11 h-11 rounded-lg bg-[#E7EDF2] border border-[#CBD5E1] flex items-center justify-center shrink-0">
+                        <EnemySprite
+                          enemyId={enemy.id}
+                          size={38}
+                          className={discovered ? '' : 'brightness-0 opacity-25'}
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1 flex-wrap mb-0.5">
+                          {eTraits.map((tr) => {
+                            const tMeta = traitMeta[tr];
+                            return (
+                              <span
+                                key={tr}
+                                className={`text-[9px] font-extrabold px-1 rounded border ${tMeta.badgeClass}`}
+                              >
+                                {eTraits.length > 1 ? tMeta.shortLabel : tMeta.label}
+                              </span>
+                            );
+                          })}
+                          {enemy.isBoss && discovered && (
+                            <span className="text-[9px] font-extrabold px-1 rounded bg-[#FEE2E2] text-[#DC2626] border border-[#FCA5A5]">
+                              BOSS
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs font-extrabold text-[#0F172A] truncate">
+                          {discovered ? enemy.name : '？？？'}
+                        </div>
+                        <div className="font-num text-[10px] font-bold text-[#64748B]">
+                          {discovered ? `討伐 ${defeatedCount}体` : '未討伐'}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Right: Detailed Enemy Inspector */}
+          <div className="col-span-6 bg-white border-2 border-[#3E4856] rounded-2xl p-3 flex flex-col justify-between min-h-0 shadow-[0_2px_0_#BAC4CF]">
+            {!selectedEnemy ? (
+              <div className="h-full flex items-center justify-center text-xs font-bold text-[#64748B]">
+                敵モブを選択してください
+              </div>
+            ) : !isSelectedDiscovered ? (
+              <div className="h-full flex flex-col items-center justify-center text-center p-4">
+                <div className="w-20 h-20 rounded-2xl bg-[#E7EDF2] border-2 border-[#CBD5E1] flex items-center justify-center mb-3">
+                  <EnemySprite
+                    enemyId={selectedEnemy.id}
+                    size={62}
+                    className="brightness-0 opacity-25"
+                  />
+                </div>
+                <div className="flex items-center justify-center gap-1 flex-wrap mb-1">
+                  {getEnemyTraits(selectedEnemy).map((tr) => (
+                    <span
+                      key={tr}
+                      className={`text-[10px] font-extrabold px-2 py-0.5 rounded border ${traitMeta[tr].badgeClass}`}
+                    >
+                      {traitMeta[tr].label}
+                    </span>
+                  ))}
+                </div>
+                <h2 className="text-lg font-extrabold text-[#0F172A]">？？？ (未討伐)</h2>
+                <p className="text-xs text-[#475569] mt-1 max-w-xs">
+                  バトルでこの敵を1体以上倒すと、HP・攻撃力・細かい設定が図鑑に登録されます。
+                </p>
+                {appearingStages.length > 0 && (
+                  <div className="mt-3 bg-[#F8FAFC] border border-[#CBD5E1] rounded-xl px-3 py-2 text-[11px] font-bold text-[#334155]">
+                    出現ステージ：{appearingStages.map((s) => s.title).join(' / ')}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2 min-h-0 overflow-y-auto pr-0.5">
+                {/* Header */}
+                <div className="flex items-center gap-3 pb-2 border-b border-[#E2E8F0]">
+                  <div className="w-15 h-15 rounded-xl bg-[#E7EDF2] border-2 border-[#3E4856] flex items-center justify-center shrink-0">
+                    <EnemySprite enemyId={selectedEnemy.id} size={52} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {getEnemyTraits(selectedEnemy).map((tr) => (
+                        <span
+                          key={tr}
+                          className={`px-1.5 py-0.5 rounded border text-[10px] font-extrabold ${traitMeta[tr].badgeClass}`}
+                        >
+                          {traitMeta[tr].label}
+                        </span>
+                      ))}
+                      {selectedEnemy.isBoss && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#FEE2E2] border border-[#DC2626] text-[10px] font-extrabold text-[#DC2626]">
+                          BOSS
+                        </span>
+                      )}
+                      <span className="text-[10px] font-bold tracking-wider text-[#64748B] truncate">
+                        {selectedEnemy.englishName}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2 mt-0.5">
+                      <h2 className="text-base font-extrabold text-[#0F172A] truncate">
+                        {selectedEnemy.name}
+                      </h2>
+                      <span className="font-num text-xs font-extrabold text-[#B45309] shrink-0">
+                        討伐 {selectedDefeatedCount}体
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Lore / Description */}
+                <p className="text-[11px] font-semibold text-[#334155] leading-snug bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-2.5 py-1.5">
+                  {selectedEnemy.description}
+                </p>
+
+                {/* Detailed Stats Grid */}
+                <div className="grid grid-cols-2 gap-1.5">
+                  <div className="bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg px-2.5 py-1.5">
+                    <div className="flex items-center gap-1 text-[10px] font-bold text-[#64748B]">
+                      <Heart className="w-3 h-3 text-[#EF4444]" />
+                      <span>体力 (HP)</span>
+                    </div>
+                    <div className="font-num text-sm font-extrabold text-[#0F172A]">
+                      {selectedEnemy.hp.toLocaleString()}
+                    </div>
+                  </div>
+
+                  <div className="bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg px-2.5 py-1.5">
+                    <div className="flex items-center gap-1 text-[10px] font-bold text-[#64748B]">
+                      <Swords className="w-3 h-3 text-[#D97706]" />
+                      <span>攻撃力 (DPS {selectedDps})</span>
+                    </div>
+                    <div className="font-num text-sm font-extrabold text-[#0F172A]">
+                      {selectedEnemy.atk.toLocaleString()}
+                    </div>
+                  </div>
+
+                  <div className="bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg px-2.5 py-1.5">
+                    <div className="flex items-center gap-1 text-[10px] font-bold text-[#64748B]">
+                      <Crosshair className="w-3 h-3 text-[#0284C7]" />
+                      <span>射程 / サイズ</span>
+                    </div>
+                    <div className="text-xs font-extrabold text-[#0F172A]">
+                      <span className="font-num">{selectedEnemy.range}</span>
+                      <span className="ml-1.5 text-[11px] text-[#334155]">
+                        ({getSizeLabel(selectedEnemy.size)})
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg px-2.5 py-1.5">
+                    <div className="flex items-center gap-1 text-[10px] font-bold text-[#64748B]">
+                      <Gauge className="w-3 h-3 text-[#16A34A]" />
+                      <span>移動速度</span>
+                    </div>
+                    <div className="text-xs font-extrabold text-[#0F172A]">
+                      <span className="font-num">{selectedEnemy.speed}</span>
+                      <span className="ml-1.5 text-[11px] text-[#334155]">
+                        ({getSpeedLabel(selectedEnemy.speed)})
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg px-2.5 py-1.5">
+                    <div className="flex items-center gap-1 text-[10px] font-bold text-[#64748B]">
+                      <Timer className="w-3 h-3 text-[#475569]" />
+                      <span>攻撃頻度</span>
+                    </div>
+                    <div className="font-num text-xs font-extrabold text-[#0F172A]">
+                      {(selectedEnemy.attackIntervalMs / 1000).toFixed(2)} 秒ごと
+                    </div>
+                  </div>
+
+                  <div className="bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg px-2.5 py-1.5">
+                    <div className="flex items-center gap-1 text-[10px] font-bold text-[#64748B]">
+                      <Coins className="w-3 h-3 text-[#B45309]" />
+                      <span>撃破時お金ドロップ</span>
+                    </div>
+                    <div className="font-num text-xs font-extrabold text-[#15803D]">
+                      +{selectedEnemy.rewardMoney.toLocaleString()} 円
+                    </div>
+                  </div>
+                </div>
+
+                {/* Appearing Stages & Effective Allies */}
+                <div className="flex flex-col gap-1 text-[10px] font-bold text-[#334155] bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-2.5 py-1.5">
+                  <div>
+                    <span className="text-[#64748B]">出現ステージ：</span>
+                    {appearingStages.length > 0
+                      ? appearingStages.map((s) => s.title).join(' / ')
+                      : 'イベント限定'}
+                  </div>
+                  {counterCats.length > 0 && (
+                    <div className="text-[#B45309]">
+                      <span className="text-[#64748B]">相性有利キャラ：</span>
+                      {counterCats.map((c) => c.name).join('・')}（与ダメ1.8倍）
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </SubScreenShell>
+  );
+};

@@ -4,6 +4,7 @@ import { BattleScreen } from './components/BattleScreen';
 import {
   BattleModeSelectView,
   DeckView,
+  EnemyGuideView,
   GachaView,
   GamatotoView,
   MenuView,
@@ -13,7 +14,6 @@ import {
   ShopView,
   StageSelectView,
   StorageView,
-  TicketsView,
 } from './components/GameScreens';
 import { HomeScreen } from './components/HomeScreen';
 import { OnlineBattleScreen } from './components/OnlineBattleScreen';
@@ -25,6 +25,8 @@ import {
   GAMATOTO_HELPER_POOL,
   GAMATOTO_STORIES,
   getCaptainNextXp,
+  getMissionProgress,
+  getUserRank,
   INITIAL_SAVE_STATE,
   MISSIONS,
   SHOP_ITEMS,
@@ -33,6 +35,7 @@ import {
 import {
   BattleMode,
   GameSaveState,
+  MissionItem,
   OnlineRoomData,
   ScreenView,
   ShopItem,
@@ -48,9 +51,36 @@ export default function App() {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<GameSaveState>;
+        let seededDefeated = parsed.defeatedEnemyCounts;
+        if (!seededDefeated) {
+          seededDefeated = {};
+          (parsed.clearedStageIds ?? []).forEach((stId) => {
+            const st = STAGES.find((s) => s.id === stId);
+            st?.waves.forEach((w) => {
+              seededDefeated![w.enemyId] = (seededDefeated![w.enemyId] ?? 0) + w.count;
+            });
+          });
+        }
+        const sanitizedDeckIds = (parsed.deckIds ?? INITIAL_SAVE_STATE.deckIds).filter(
+          (id) => !CAT_UNITS.find((c) => c.id === id)?.onlineOnly
+        );
         return {
           ...INITIAL_SAVE_STATE,
           ...parsed,
+          deckIds: sanitizedDeckIds.length > 0 ? sanitizedDeckIds : ['shibunyan'],
+          defeatedEnemyCounts: seededDefeated,
+          items: {
+            ...INITIAL_SAVE_STATE.items,
+            ...(parsed.items ?? {}),
+          },
+          activeBoosts: {
+            ...INITIAL_SAVE_STATE.activeBoosts,
+            ...(parsed.activeBoosts ?? {}),
+          },
+          stats: {
+            ...INITIAL_SAVE_STATE.stats,
+            ...(parsed.stats ?? {}),
+          },
           gamatoto: {
             ...INITIAL_SAVE_STATE.gamatoto,
             ...(parsed.gamatoto ?? {}),
@@ -97,10 +127,7 @@ export default function App() {
     };
   }, []);
 
-  const userRank = useMemo(() => {
-    const catLvSum = Object.values(save.catLevels).reduce((acc, v) => acc + v, 0);
-    return save.userRankBase + catLvSum + (save.cannonLevel - 1) + (save.walletLevel - 1);
-  }, [save.userRankBase, save.catLevels, save.cannonLevel, save.walletLevel]);
+  const userRank = useMemo(() => getUserRank(save), [save]);
 
   const handleNavigate = (nextScreen: ScreenView, stageId?: string) => {
     if (stageId) {
@@ -119,11 +146,25 @@ export default function App() {
     setScreen('BATTLE');
   };
 
+  const mergeDefeatedCounts = (
+    prevCounts: Record<string, number> | undefined,
+    addedCounts: Record<string, number>
+  ): Record<string, number> => {
+    const next = { ...(prevCounts ?? {}) };
+    Object.entries(addedCounts).forEach(([id, cnt]) => {
+      if (cnt > 0) {
+        next[id] = (next[id] ?? 0) + cnt;
+      }
+    });
+    return next;
+  };
+
   const handleFinishBattle = (result: {
     won: boolean;
     xpEarned: number;
     catFoodEarned: number;
     enemiesDefeated: number;
+    defeatedEnemyCounts: Record<string, number>;
   }) => {
     setSave((prev) => {
       const cleared =
@@ -131,20 +172,45 @@ export default function App() {
           ? [...prev.clearedStageIds, activeBattleStage.id]
           : prev.clearedStageIds;
       const items = { ...prev.items };
-      if (prev.activeBoosts.speedUp && items.speedUp > 0) items.speedUp -= 1;
-      if (prev.activeBoosts.richCat && items.richCat > 0) items.richCat -= 1;
+      let usedCount = 0;
+      if (prev.activeBoosts.speedUp && items.speedUp > 0) {
+        items.speedUp -= 1;
+        usedCount += 1;
+      }
+      if (prev.activeBoosts.richCat && items.richCat > 0) {
+        items.richCat -= 1;
+        usedCount += 1;
+      }
+      if (prev.activeBoosts.catCpu && items.catCpu > 0) {
+        items.catCpu -= 1;
+        usedCount += 1;
+      }
+      if (result.won && prev.activeBoosts.treasureRadar && items.treasureRadar > 0) {
+        items.treasureRadar -= 1;
+        usedCount += 1;
+      }
 
       return {
         ...prev,
         xp: prev.xp + result.xpEarned,
         catFood: prev.catFood + result.catFoodEarned,
         clearedStageIds: cleared,
+        defeatedEnemyCounts: mergeDefeatedCounts(
+          prev.defeatedEnemyCounts,
+          result.defeatedEnemyCounts
+        ),
         items,
-        activeBoosts: { speedUp: false, richCat: false },
+        activeBoosts: {
+          speedUp: false,
+          richCat: false,
+          catCpu: false,
+          treasureRadar: false,
+        },
         stats: {
           ...prev.stats,
           battlesCleared: prev.stats.battlesCleared + (result.won ? 1 : 0),
           enemiesDefeated: prev.stats.enemiesDefeated + result.enemiesDefeated,
+          itemsUsed: (prev.stats.itemsUsed ?? 0) + usedCount,
         },
       };
     });
@@ -185,8 +251,24 @@ export default function App() {
     });
   };
 
-  const handleToggleDeckCat = (catId: string) => {
+  const handleToggleDeckCat = (catId: string, deckTarget: 'OFFLINE' | 'ONLINE' = 'OFFLINE') => {
+    const unitDef = CAT_UNITS.find((c) => c.id === catId);
     setSave((prev) => {
+      if (deckTarget === 'ONLINE') {
+        const currentOnline =
+          prev.onlineDeckIds && prev.onlineDeckIds.length > 0
+            ? prev.onlineDeckIds
+            : prev.deckIds;
+        const exists = currentOnline.includes(catId);
+        if (exists) {
+          if (currentOnline.length <= 1) return prev;
+          return { ...prev, onlineDeckIds: currentOnline.filter((id) => id !== catId) };
+        }
+        if (currentOnline.length >= 5) return prev;
+        return { ...prev, onlineDeckIds: [...currentOnline, catId] };
+      }
+
+      if (unitDef?.onlineOnly) return prev;
       const exists = prev.deckIds.includes(catId);
       if (exists) {
         if (prev.deckIds.length <= 1) return prev; // Keep at least 1 cat in deck
@@ -197,16 +279,33 @@ export default function App() {
     });
   };
 
-  const handlePullGacha = (mode: 'CATFOOD' | 'RARE_TICKET' | 'NORMAL_TICKET'): string | null => {
+  const handleCopyNormalDeckToOnline = () => {
+    setSave((prev) => ({
+      ...prev,
+      onlineDeckIds: [...prev.deckIds],
+    }));
+  };
+
+  const handlePullGacha = (
+    mode: 'CATFOOD' | 'RARE_TICKET' | 'NORMAL_TICKET',
+    banner: 'CAT' | 'ENEMY' = 'CAT'
+  ): string | null => {
     if (mode === 'CATFOOD' && save.catFood < 150) return null;
     if (mode === 'RARE_TICKET' && save.rareTickets < 1) return null;
     if (mode === 'NORMAL_TICKET' && save.normalTickets < 1) return null;
 
+    const bannerUnits =
+      banner === 'ENEMY'
+        ? CAT_UNITS.filter((c) => Boolean(c.onlineOnly))
+        : CAT_UNITS.filter((c) => !c.onlineOnly);
+
     const pool =
       mode === 'NORMAL_TICKET'
-        ? CAT_UNITS.filter((c) => c.rarity === '基本' || c.rarity === 'EX')
-        : CAT_UNITS.filter((c) => c.rarity !== '基本');
-    const chosen = pool[Math.floor(Math.random() * pool.length)] ?? CAT_UNITS[0];
+        ? bannerUnits.filter((c) => c.rarity === '基本' || c.rarity === 'EX')
+        : banner === 'ENEMY'
+        ? bannerUnits
+        : bannerUnits.filter((c) => c.rarity !== '基本');
+    const chosen = pool[Math.floor(Math.random() * pool.length)] ?? bannerUnits[0] ?? CAT_UNITS[0];
 
     setSave((prev) => ({
       ...prev,
@@ -227,6 +326,7 @@ export default function App() {
     setSave((prev) => {
       const unitId = prev.storageUnitIds[index];
       if (!unitId) return prev;
+      const unitDef = CAT_UNITS.find((c) => c.id === unitId);
       const nextStorage = prev.storageUnitIds.filter((_, i) => i !== index);
       const isNew = !prev.unlockedCatIds.includes(unitId);
       const nextUnlocked = isNew ? [...prev.unlockedCatIds, unitId] : prev.unlockedCatIds;
@@ -235,13 +335,27 @@ export default function App() {
         [unitId]: (prev.catLevels[unitId] ?? 0) + 1,
       };
       const nextDeck =
-        isNew && prev.deckIds.length < 5 ? [...prev.deckIds, unitId] : prev.deckIds;
+        !unitDef?.onlineOnly && isNew && prev.deckIds.length < 5
+          ? [...prev.deckIds, unitId]
+          : prev.deckIds;
+      const currentOnline =
+        prev.onlineDeckIds && prev.onlineDeckIds.length > 0 ? prev.onlineDeckIds : null;
+      const nextOnlineDeck = unitDef?.onlineOnly
+        ? (() => {
+            const base = currentOnline ?? [...prev.deckIds];
+            return isNew && base.length < 5 ? [...base, unitId] : base;
+          })()
+        : currentOnline && isNew && currentOnline.length < 5
+        ? [...currentOnline, unitId]
+        : prev.onlineDeckIds;
+
       return {
         ...prev,
         storageUnitIds: nextStorage,
         unlockedCatIds: nextUnlocked,
         catLevels: nextLevels,
         deckIds: nextDeck,
+        onlineDeckIds: nextOnlineDeck,
       };
     });
   };
@@ -443,22 +557,51 @@ export default function App() {
     }));
   };
 
+  const applyMissionReward = (prev: GameSaveState, mission: MissionItem): GameSaveState => {
+    const nextItems = { ...prev.items };
+    if (mission.rewardType === 'ITEM' && mission.rewardItemId) {
+      nextItems[mission.rewardItemId] = (nextItems[mission.rewardItemId] ?? 0) + mission.rewardAmount;
+    }
+    return {
+      ...prev,
+      claimedMissionIds: [...prev.claimedMissionIds, mission.id],
+      xp: mission.rewardType === 'XP' ? prev.xp + mission.rewardAmount : prev.xp,
+      catFood:
+        mission.rewardType === 'CATFOOD' ? prev.catFood + mission.rewardAmount : prev.catFood,
+      normalTickets:
+        mission.rewardType === 'NORMAL_TICKET'
+          ? prev.normalTickets + mission.rewardAmount
+          : prev.normalTickets,
+      rareTickets:
+        mission.rewardType === 'TICKET'
+          ? prev.rareTickets + mission.rewardAmount
+          : prev.rareTickets,
+      items: nextItems,
+    };
+  };
+
   const handleClaimMission = (missionId: string) => {
     const mission = MISSIONS.find((m) => m.id === missionId);
     if (!mission) return;
     setSave((prev) => {
       if (prev.claimedMissionIds.includes(missionId)) return prev;
-      return {
-        ...prev,
-        claimedMissionIds: [...prev.claimedMissionIds, missionId],
-        xp: mission.rewardType === 'XP' ? prev.xp + mission.rewardAmount : prev.xp,
-        catFood:
-          mission.rewardType === 'CATFOOD' ? prev.catFood + mission.rewardAmount : prev.catFood,
-        rareTickets:
-          mission.rewardType === 'TICKET'
-            ? prev.rareTickets + mission.rewardAmount
-            : prev.rareTickets,
-      };
+      if (getMissionProgress(mission, prev) < mission.targetCount) return prev;
+      return applyMissionReward(prev, mission);
+    });
+  };
+
+  const handleClaimAllMissions = () => {
+    setSave((prev) => {
+      let next = prev;
+      MISSIONS.forEach((m) => {
+        if (
+          !next.claimedMissionIds.includes(m.id) &&
+          getMissionProgress(m, next) >= m.targetCount
+        ) {
+          next = applyMissionReward(next, m);
+        }
+      });
+      return next;
     });
   };
 
@@ -476,7 +619,7 @@ export default function App() {
     });
   };
 
-  const handleToggleBoost = (key: 'speedUp' | 'richCat') => {
+  const handleToggleBoost = (key: ShopItem['id']) => {
     setSave((prev) => {
       if (!prev.activeBoosts[key] && prev.items[key] <= 0) return prev;
       return {
@@ -572,6 +715,7 @@ export default function App() {
                 stats: {
                   ...prev.stats,
                   battlesCleared: prev.stats.battlesCleared + (res.won ? 1 : 0),
+                  onlineWins: (prev.stats.onlineWins ?? 0) + (res.won ? 1 : 0),
                 },
               }));
               setActiveOnlineMatch(null);
@@ -587,7 +731,18 @@ export default function App() {
             stage={activeBattleStage}
             save={save}
             onFinish={handleFinishBattle}
-            onExit={() => setScreen('HOME')}
+            onExit={(defeatedCounts) => {
+              if (Object.keys(defeatedCounts).length > 0) {
+                setSave((prev) => ({
+                  ...prev,
+                  defeatedEnemyCounts: mergeDefeatedCounts(
+                    prev.defeatedEnemyCounts,
+                    defeatedCounts
+                  ),
+                }));
+              }
+              setScreen('HOME');
+            }}
           />
         );
       case 'POWER_UP':
@@ -604,6 +759,7 @@ export default function App() {
           <DeckView
             save={save}
             onToggleDeckCat={handleToggleDeckCat}
+            onCopyNormalToOnline={handleCopyNormalDeckToOnline}
             onBack={() => setScreen('HOME')}
           />
         );
@@ -640,6 +796,7 @@ export default function App() {
           <MissionsView
             save={save}
             onClaimMission={handleClaimMission}
+            onClaimAllMissions={handleClaimAllMissions}
             onBack={() => setScreen('HOME')}
           />
         );
@@ -659,18 +816,11 @@ export default function App() {
             onBack={() => setScreen('HOME')}
           />
         );
-      case 'TICKETS':
-        return (
-          <TicketsView
-            save={save}
-            onGoGacha={() => setScreen('GACHA')}
-            onBack={() => setScreen('HOME')}
-          />
-        );
       case 'MENU':
         return (
           <MenuView
             save={save}
+            onOpenEnemyGuide={() => setScreen('ENEMY_GUIDE')}
             onToggleSound={() =>
               setSave((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }))
             }
@@ -681,6 +831,8 @@ export default function App() {
             onBack={() => setScreen('HOME')}
           />
         );
+      case 'ENEMY_GUIDE':
+        return <EnemyGuideView save={save} onBack={() => setScreen('MENU')} />;
       case 'HOME':
       default:
         return (
