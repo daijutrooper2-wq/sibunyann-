@@ -9,6 +9,7 @@ import {
   GamatotoView,
   MenuView,
   MissionsView,
+  OfflineChapterSelectView,
   PowerUpView,
   PremiumView,
   ShopView,
@@ -21,14 +22,18 @@ import { OnlineLobbyScreen } from './components/OnlineLobbyScreen';
 import { TitleScreen } from './components/TitleScreen';
 import {
   CAT_UNITS,
+  GachaBannerId,
   GAMATOTO_AREAS,
   GAMATOTO_HELPER_POOL,
   GAMATOTO_STORIES,
   getCaptainNextXp,
   getMissionProgress,
+  getSubStoryDeckIds,
   getUserRank,
   INITIAL_SAVE_STATE,
+  isMainStoryCleared,
   MISSIONS,
+  rollGachaPool,
   SHOP_ITEMS,
   STAGES,
 } from './data/gameData';
@@ -36,6 +41,7 @@ import {
   BattleMode,
   GameSaveState,
   MissionItem,
+  OfflineChapter,
   OnlineRoomData,
   ScreenView,
   ShopItem,
@@ -61,13 +67,19 @@ export default function App() {
             });
           });
         }
+        const unlockedSet = new Set(parsed.unlockedCatIds ?? INITIAL_SAVE_STATE.unlockedCatIds);
         const sanitizedDeckIds = (parsed.deckIds ?? INITIAL_SAVE_STATE.deckIds).filter(
           (id) => !CAT_UNITS.find((c) => c.id === id)?.onlineOnly
         );
+        const sanitizedSubDeckIds = (parsed.subDeckIds ?? []).filter((id) => {
+          const unit = CAT_UNITS.find((c) => c.id === id);
+          return Boolean(unit?.onlineOnly) && unlockedSet.has(id);
+        });
         return {
           ...INITIAL_SAVE_STATE,
           ...parsed,
           deckIds: sanitizedDeckIds.length > 0 ? sanitizedDeckIds : ['shibunyan'],
+          subDeckIds: sanitizedSubDeckIds,
           defeatedEnemyCounts: seededDefeated,
           items: {
             ...INITIAL_SAVE_STATE.items,
@@ -95,6 +107,7 @@ export default function App() {
 
   const [screen, setScreen] = useState<ScreenView>('HOME');
   const [battleMode, setBattleMode] = useState<BattleMode>('OFFLINE');
+  const [selectedChapter, setSelectedChapter] = useState<OfflineChapter>('MAIN');
   const [selectedStageId, setSelectedStageId] = useState<string>(STAGES[0].id);
   const [activeBattleStage, setActiveBattleStage] = useState<StageData>(STAGES[0]);
   const [activeOnlineMatch, setActiveOnlineMatch] = useState<{
@@ -132,6 +145,10 @@ export default function App() {
   const handleNavigate = (nextScreen: ScreenView, stageId?: string) => {
     if (stageId) {
       setSelectedStageId(stageId);
+      const st = STAGES.find((s) => s.id === stageId);
+      if (st) {
+        setSelectedChapter(st.chapter ?? 'MAIN');
+      }
       setBattleMode('OFFLINE');
     }
     if (nextScreen === 'BATTLE' && stageId) {
@@ -251,7 +268,10 @@ export default function App() {
     });
   };
 
-  const handleToggleDeckCat = (catId: string, deckTarget: 'OFFLINE' | 'ONLINE' = 'OFFLINE') => {
+  const handleToggleDeckCat = (
+    catId: string,
+    deckTarget: 'OFFLINE' | 'ONLINE' | 'SUB' = 'OFFLINE'
+  ) => {
     const unitDef = CAT_UNITS.find((c) => c.id === catId);
     setSave((prev) => {
       if (deckTarget === 'ONLINE') {
@@ -266,6 +286,18 @@ export default function App() {
         }
         if (currentOnline.length >= 5) return prev;
         return { ...prev, onlineDeckIds: [...currentOnline, catId] };
+      }
+
+      if (deckTarget === 'SUB') {
+        if (!unitDef?.onlineOnly || !prev.unlockedCatIds.includes(catId)) return prev;
+        const currentSub = getSubStoryDeckIds(prev);
+        const exists = currentSub.includes(catId);
+        if (exists) {
+          if (currentSub.length <= 1) return prev;
+          return { ...prev, subDeckIds: currentSub.filter((id) => id !== catId) };
+        }
+        if (currentSub.length >= 5) return prev;
+        return { ...prev, subDeckIds: [...currentSub, catId] };
       }
 
       if (unitDef?.onlineOnly) return prev;
@@ -288,46 +320,52 @@ export default function App() {
 
   const handlePullGacha = (
     mode: 'CATFOOD' | 'RARE_TICKET' | 'NORMAL_TICKET',
-    banner: 'CAT' | 'ENEMY' = 'CAT'
-  ): string | null => {
-    if (mode === 'CATFOOD' && save.catFood < 150) return null;
-    if (mode === 'RARE_TICKET' && save.rareTickets < 1) return null;
-    if (mode === 'NORMAL_TICKET' && save.normalTickets < 1) return null;
+    banner: GachaBannerId = 'SHIBUNYAN_FEST'
+  ): { unitId: string; bonusXp: number } | null => {
+    const catFoodCost = banner === 'SHIBUNYAN' ? 50 : 150;
+    if (mode === 'CATFOOD' && save.catFood < catFoodCost) return null;
+    if (mode === 'RARE_TICKET' && (banner === 'SHIBUNYAN' || save.rareTickets < 1)) return null;
+    if (mode === 'NORMAL_TICKET' && (banner !== 'SHIBUNYAN' || save.normalTickets < 1)) return null;
 
-    const bannerUnits =
-      banner === 'ENEMY'
-        ? CAT_UNITS.filter((c) => Boolean(c.onlineOnly))
-        : CAT_UNITS.filter((c) => !c.onlineOnly);
-
-    const pool =
-      mode === 'NORMAL_TICKET'
-        ? bannerUnits.filter((c) => c.rarity === '基本' || c.rarity === 'EX')
-        : banner === 'ENEMY'
-        ? bannerUnits
-        : bannerUnits.filter((c) => c.rarity !== '基本');
-    const chosen = pool[Math.floor(Math.random() * pool.length)] ?? bannerUnits[0] ?? CAT_UNITS[0];
+    const chosenId = rollGachaPool(banner);
+    const bonusXp = banner === 'EMPIRE' && isMainStoryCleared(save) ? 1500 : 0;
 
     setSave((prev) => ({
       ...prev,
-      catFood: mode === 'CATFOOD' ? prev.catFood - 150 : prev.catFood,
+      catFood: mode === 'CATFOOD' ? prev.catFood - catFoodCost : prev.catFood,
       rareTickets: mode === 'RARE_TICKET' ? prev.rareTickets - 1 : prev.rareTickets,
       normalTickets: mode === 'NORMAL_TICKET' ? prev.normalTickets - 1 : prev.normalTickets,
-      storageUnitIds: [...prev.storageUnitIds, chosen.id],
+      xp: prev.xp + bonusXp,
+      storageUnitIds: [...prev.storageUnitIds, chosenId],
       stats: {
         ...prev.stats,
         gachaPulled: prev.stats.gachaPulled + 1,
       },
     }));
 
-    return chosen.id;
+    return { unitId: chosenId, bonusXp };
   };
 
   const handleUseStorageUnit = (index: number) => {
     setSave((prev) => {
       const unitId = prev.storageUnitIds[index];
       if (!unitId) return prev;
-      const unitDef = CAT_UNITS.find((c) => c.id === unitId);
       const nextStorage = prev.storageUnitIds.filter((_, i) => i !== index);
+
+      if (unitId === 'base_cannon' || unitId === 'base_wallet') {
+        return {
+          ...prev,
+          storageUnitIds: nextStorage,
+          cannonLevel: unitId === 'base_cannon' ? prev.cannonLevel + 1 : prev.cannonLevel,
+          walletLevel: unitId === 'base_wallet' ? prev.walletLevel + 1 : prev.walletLevel,
+          stats: {
+            ...prev.stats,
+            upgradesDone: prev.stats.upgradesDone + 1,
+          },
+        };
+      }
+
+      const unitDef = CAT_UNITS.find((c) => c.id === unitId);
       const isNew = !prev.unlockedCatIds.includes(unitId);
       const nextUnlocked = isNew ? [...prev.unlockedCatIds, unitId] : prev.unlockedCatIds;
       const nextLevels = {
@@ -348,6 +386,11 @@ export default function App() {
         : currentOnline && isNew && currentOnline.length < 5
         ? [...currentOnline, unitId]
         : prev.onlineDeckIds;
+      const currentSub = getSubStoryDeckIds(prev);
+      const nextSubDeck =
+        unitDef?.onlineOnly && isNew && currentSub.length < 5 && !currentSub.includes(unitId)
+          ? [...currentSub, unitId]
+          : prev.subDeckIds;
 
       return {
         ...prev,
@@ -356,6 +399,7 @@ export default function App() {
         catLevels: nextLevels,
         deckIds: nextDeck,
         onlineDeckIds: nextOnlineDeck,
+        subDeckIds: nextSubDeck,
       };
     });
   };
@@ -656,7 +700,7 @@ export default function App() {
             onSelectMode={setBattleMode}
             onProceedOffline={() => {
               setBattleMode('OFFLINE');
-              setScreen('STAGE_SELECT');
+              setScreen('OFFLINE_CHAPTER_SELECT');
             }}
             onProceedOnline={() => {
               setBattleMode('ONLINE');
@@ -665,11 +709,30 @@ export default function App() {
             onBack={() => setScreen('HOME')}
           />
         );
+      case 'OFFLINE_CHAPTER_SELECT':
+        return (
+          <OfflineChapterSelectView
+            save={save}
+            mode={battleMode}
+            onChangeMode={(nextMode) => {
+              setBattleMode(nextMode);
+              if (nextMode === 'ONLINE') {
+                setScreen('ONLINE_LOBBY');
+              }
+            }}
+            onSelectChapter={(chapter) => {
+              setSelectedChapter(chapter);
+              setScreen('STAGE_SELECT');
+            }}
+            onBack={() => setScreen('BATTLE_MODE')}
+          />
+        );
       case 'STAGE_SELECT':
         return (
           <StageSelectView
             save={save}
             mode={battleMode}
+            chapter={selectedChapter}
             onChangeMode={(nextMode) => {
               setBattleMode(nextMode);
               if (nextMode === 'ONLINE') {
@@ -679,7 +742,10 @@ export default function App() {
             initialStageId={selectedStageId}
             onStartBattle={handleStartBattle}
             onToggleBoost={handleToggleBoost}
-            onBack={() => setScreen('BATTLE_MODE')}
+            onOpenDeck={() => setScreen('DECK')}
+            onOpenGacha={() => setScreen('GACHA')}
+            onOpenPowerUp={() => setScreen('POWER_UP')}
+            onBack={() => setScreen('OFFLINE_CHAPTER_SELECT')}
           />
         );
       case 'ONLINE_LOBBY':
@@ -691,7 +757,7 @@ export default function App() {
             onChangeMode={(nextMode) => {
               setBattleMode(nextMode);
               if (nextMode === 'OFFLINE') {
-                setScreen('STAGE_SELECT');
+                setScreen('OFFLINE_CHAPTER_SELECT');
               }
             }}
             onEnterBattle={(room, role) => {

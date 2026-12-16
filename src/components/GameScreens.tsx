@@ -25,17 +25,24 @@ import {
   Volume2,
   VolumeX,
   X,
+  Zap,
 } from 'lucide-react';
 import {
+  BASE_UPGRADE_TICKETS,
   CAT_UNITS,
   ENEMY_UNITS,
+  GachaBannerId,
+  GACHA_RATE_INFO,
   GAMATOTO_AREAS,
   GAMATOTO_STORIES,
   getCaptainNextXp,
   getEnemyTraits,
   getMissionProgress,
   getOnlineDeckIds,
+  getSubStoryDeckIds,
+  isMainStoryCleared,
   MISSIONS,
+  OFFLINE_CHAPTERS,
   SHOP_ITEMS,
   STAGES,
 } from '../data/gameData';
@@ -44,6 +51,7 @@ import {
   GameSaveState,
   MissionCategory,
   MissionItem,
+  OfflineChapter,
   ScreenView,
   ShopItem,
   StageData,
@@ -231,25 +239,174 @@ export const BattleModeSelectView: React.FC<{
   );
 };
 
+/* 0.5 OFFLINE CHAPTER SELECT (SUB / MAIN / CHALLENGE) */
+export const OfflineChapterSelectView: React.FC<{
+  save: GameSaveState;
+  mode: BattleMode;
+  onChangeMode: (mode: BattleMode) => void;
+  onSelectChapter: (chapter: OfflineChapter) => void;
+  onBack: () => void;
+}> = ({ save, mode, onChangeMode, onSelectChapter, onBack }) => {
+  const ownedEnemyCount = CAT_UNITS.filter(
+    (c) => c.onlineOnly && save.unlockedCatIds.includes(c.id)
+  ).length;
+  const mainCleared = isMainStoryCleared(save);
+
+  return (
+    <SubScreenShell
+      titleJa="オフライン編選択"
+      titleEn="OFFLINE CHAPTERS"
+      save={save}
+      onBack={onBack}
+      headerRightExtra={<ModeTogglePill mode={mode} onChange={onChangeMode} />}
+    >
+      <div className="grid grid-cols-3 gap-4 h-full min-h-0">
+        {OFFLINE_CHAPTERS.map((ch) => {
+          const chStages = STAGES.filter((s) => (s.chapter ?? 'MAIN') === ch.id);
+          const clearedCount = chStages.filter((s) =>
+            save.clearedStageIds.includes(s.id)
+          ).length;
+          const isMain = ch.id === 'MAIN';
+          const isSub = ch.id === 'SUB';
+          const isEmpty = chStages.length === 0;
+
+          return (
+            <button
+              key={ch.id}
+              type="button"
+              onClick={() => {
+                sound.playDeploy();
+                onSelectChapter(ch.id);
+              }}
+              className={`rounded-2xl border-2 border-[#3E4856] p-4 flex flex-col items-center justify-between text-center cursor-pointer transition-all ${
+                isMain
+                  ? 'bg-gradient-to-b from-[#FDE3A7] to-[#F7C973] shadow-[0_4px_0_#C49D52] hover:brightness-102'
+                  : isSub
+                  ? 'bg-gradient-to-b from-[#E0E7FF] to-[#C7D2FE] shadow-[0_4px_0_#6366F1] hover:brightness-102'
+                  : 'bg-[#E7EDF2] hover:bg-[#DCE5EC] shadow-[0_2px_0_#BAC4CF]'
+              }`}
+            >
+              <div className="w-full flex items-center justify-between text-[10px] font-extrabold">
+                <span className="tracking-wider text-[#475569]">{ch.englishTitle}</span>
+                {isEmpty ? (
+                  <span className="px-2 py-0.5 rounded bg-white/90 border border-[#94A3B8] text-[#64748B]">
+                    準備中
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded bg-white/90 border border-[#3E4856] font-num text-[#15803D]">
+                    クリア {clearedCount}/{chStages.length}
+                  </span>
+                )}
+              </div>
+
+              <div className="my-2 flex flex-col items-center">
+                <div
+                  className={`w-13 h-13 rounded-2xl border-2 border-[#3E4856] flex items-center justify-center mb-2.5 ${
+                    isMain || isSub ? 'bg-white' : 'bg-white/80'
+                  }`}
+                >
+                  {isSub ? (
+                    <BookOpen className="w-6 h-6 text-[#4338CA]" />
+                  ) : isMain ? (
+                    <Swords className="w-6 h-6 text-[#B45309]" />
+                  ) : (
+                    <Crown className="w-6 h-6 text-[#DC2626]" />
+                  )}
+                </div>
+                <div className="text-xl font-extrabold text-[#0F172A] tracking-wide">
+                  {ch.title}
+                </div>
+                <p className="text-xs font-semibold text-[#334155] mt-1.5 leading-relaxed">
+                  {ch.description}
+                </p>
+                {isSub && (
+                  <div className="mt-2 flex items-center justify-center gap-1.5 flex-wrap">
+                    <span className="px-2 py-0.5 rounded bg-white/90 border border-[#4338CA] text-[10px] font-extrabold text-[#3730A3]">
+                      所持敵キャラ {ownedEnemyCount}体
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded border text-[10px] font-extrabold ${
+                        mainCleared
+                          ? 'bg-[#FEF3C7] border-[#D97706] text-[#92400E]'
+                          : 'bg-white/80 border-[#64748B] text-[#475569]'
+                      }`}
+                    >
+                      {mainCleared ? '極ガチャ解放済' : 'メイン全クリアで極ガチャ解放'}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div
+                className={`w-full rounded-xl py-2 border-2 border-[#3E4856] text-xs font-extrabold ${
+                  isMain || isSub ? 'bg-white text-[#0F172A]' : 'bg-white/75 text-[#475569]'
+                }`}
+              >
+                {isEmpty ? '近日公開（中身準備中）' : `${chStages.length} ステージを選択 →`}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </SubScreenShell>
+  );
+};
+
 /* 1. STAGE SELECT */
 export const StageSelectView: React.FC<{
   save: GameSaveState;
   mode: BattleMode;
+  chapter?: OfflineChapter;
   onChangeMode: (mode: BattleMode) => void;
   initialStageId?: string;
   onStartBattle: (stage: StageData) => void;
   onToggleBoost: (key: ShopItem['id']) => void;
+  onOpenDeck?: () => void;
+  onOpenGacha?: () => void;
+  onOpenPowerUp?: () => void;
   onBack: () => void;
-}> = ({ save, mode, onChangeMode, initialStageId, onStartBattle, onToggleBoost, onBack }) => {
-  const [selectedId, setSelectedId] = useState(initialStageId ?? STAGES[0].id);
-  const selectedStage = STAGES.find((s) => s.id === selectedId) ?? STAGES[0];
-  const uniqueEnemyIds = Array.from(new Set(selectedStage.waves.map((w) => w.enemyId)));
-  const isSelectedCleared = save.clearedStageIds.includes(selectedStage.id);
+}> = ({
+  save,
+  mode,
+  chapter = 'MAIN',
+  onChangeMode,
+  initialStageId,
+  onStartBattle,
+  onToggleBoost,
+  onOpenDeck,
+  onOpenGacha,
+  onOpenPowerUp,
+  onBack,
+}) => {
+  const chapterMeta = OFFLINE_CHAPTERS.find((c) => c.id === chapter) ?? OFFLINE_CHAPTERS[1];
+  const isSubStory = chapter === 'SUB';
+  const chapterStages = STAGES.filter((s) => (s.chapter ?? 'MAIN') === chapter);
+  const [selectedId, setSelectedId] = useState(
+    initialStageId ?? chapterStages[0]?.id ?? ''
+  );
+  const selectedStage =
+    chapterStages.find((s) => s.id === selectedId) ?? chapterStages[0] ?? null;
+  const activeStageDeckIds = isSubStory
+    ? getSubStoryDeckIds(save)
+    : save.deckIds.filter((catId) => !CAT_UNITS.find((c) => c.id === catId)?.onlineOnly);
+  const canLaunchSubStory = !isSubStory || activeStageDeckIds.length > 0;
+  const uniqueEnemyIds = selectedStage
+    ? Array.from(new Set(selectedStage.waves.map((w) => w.enemyId)))
+    : [];
+  const isSelectedCleared = selectedStage
+    ? save.clearedStageIds.includes(selectedStage.id)
+    : false;
   const hasRadar = save.activeBoosts.treasureRadar && save.items.treasureRadar > 0;
-  const displayXp = hasRadar ? Math.round(selectedStage.rewardXp * 1.5) : selectedStage.rewardXp;
-  const baseCatFood = isSelectedCleared
-    ? Math.floor(selectedStage.rewardCatFood / 2)
-    : selectedStage.rewardCatFood;
+  const displayXp = selectedStage
+    ? hasRadar
+      ? Math.round(selectedStage.rewardXp * 1.5)
+      : selectedStage.rewardXp
+    : 0;
+  const baseCatFood = selectedStage
+    ? isSelectedCleared
+      ? Math.floor(selectedStage.rewardCatFood / 2)
+      : selectedStage.rewardCatFood
+    : 0;
   const displayCatFood = hasRadar ? Math.round(baseCatFood * 1.5) : baseCatFood;
 
   const boostMeta: Record<
@@ -284,8 +441,8 @@ export const StageSelectView: React.FC<{
 
   return (
     <SubScreenShell
-      titleJa="出撃ステージ選択"
-      titleEn="STAGE SELECT"
+      titleJa={chapterMeta.title}
+      titleEn={chapterMeta.englishTitle}
       save={save}
       onBack={onBack}
       headerRightExtra={<ModeTogglePill mode={mode} onChange={onChangeMode} />}
@@ -312,11 +469,33 @@ export const StageSelectView: React.FC<{
             オフラインモードに切り替える
           </button>
         </div>
+      ) : !selectedStage ? (
+        <div className="h-full bg-[#E7EDF2] border-2 border-[#3E4856] rounded-2xl p-6 flex flex-col items-center justify-center text-center">
+          <div className="w-14 h-14 rounded-2xl bg-white border-2 border-[#3E4856] flex items-center justify-center mb-3">
+            <Lock className="w-7 h-7 text-[#64748B]" />
+          </div>
+          <h2 className="text-xl font-extrabold text-[#0F172A] mb-1">
+            {chapterMeta.title}（準備中）
+          </h2>
+          <p className="text-xs font-semibold text-[#475569] max-w-md mb-5">
+            この編のステージはまだ実装されていません。既存のオフラインステージは「メインストーリー編」でプレイできます。
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              sound.playClick();
+              onBack();
+            }}
+            className="shibu-cta rounded-xl px-6 py-2.5 text-sm font-extrabold cursor-pointer"
+          >
+            編選択に戻る
+          </button>
+        </div>
       ) : (
       <div className="grid grid-cols-12 gap-4 h-full min-h-0">
         {/* Left: Scrollable Stage List */}
         <div className="col-span-5 flex flex-col gap-2.5 min-h-0 overflow-y-auto pr-1">
-          {STAGES.map((st) => {
+          {chapterStages.map((st) => {
             const active = st.id === selectedStage.id;
             const cleared = save.clearedStageIds.includes(st.id);
             return (
@@ -447,23 +626,61 @@ export const StageSelectView: React.FC<{
             </div>
 
             {/* Active Deck Row */}
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[11px] font-bold text-[#475569] mr-0.5">編成:</span>
-                {save.deckIds
-                  .filter((catId) => !CAT_UNITS.find((c) => c.id === catId)?.onlineOnly)
-                  .map((catId) => (
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-[11px] font-bold text-[#475569] mr-0.5">
+                  {isSubStory ? '敵編成:' : '編成:'}
+                </span>
+                {activeStageDeckIds.length > 0 ? (
+                  activeStageDeckIds.map((catId) => (
                     <div
                       key={catId}
-                      className="w-7 h-7 rounded-lg bg-white border border-[#94A3B8] flex items-center justify-center"
+                      className={`w-7 h-7 rounded-lg border flex items-center justify-center ${
+                        isSubStory
+                          ? 'bg-[#EEF2FF] border-[#6366F1]'
+                          : 'bg-white border-[#94A3B8]'
+                      }`}
                     >
                       <CatSprite catId={catId} size={23} />
                     </div>
-                  ))}
+                  ))
+                ) : (
+                  <span className="text-[11px] font-extrabold text-[#DC2626] bg-[#FEE2E2] border border-[#FCA5A5] rounded-lg px-2 py-0.5">
+                    所持敵キャラが0体です（ガチャ・貯蔵庫で解放が必要）
+                  </span>
+                )}
               </div>
-              <span className="text-[10px] font-bold text-[#64748B]">
-                出撃アイテムをタップでON/OFF
-              </span>
+              <div className="flex items-center gap-1.5">
+                {isSubStory && onOpenDeck && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      onOpenDeck();
+                    }}
+                    className="text-[10px] font-extrabold text-[#3730A3] bg-white border border-[#6366F1] rounded-md px-2 py-0.5 hover:bg-[#EEF2FF] cursor-pointer"
+                  >
+                    編成変更
+                  </button>
+                )}
+                {isSubStory && onOpenPowerUp && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      onOpenPowerUp();
+                    }}
+                    className="text-[10px] font-extrabold text-[#B45309] bg-white border border-[#F59E0B] rounded-md px-2 py-0.5 hover:bg-[#FFFBEB] cursor-pointer"
+                  >
+                    敵強化
+                  </button>
+                )}
+                {!isSubStory && (
+                  <span className="text-[10px] font-bold text-[#64748B]">
+                    出撃アイテムをタップでON/OFF
+                  </span>
+                )}
+              </div>
             </div>
 
             {/* Pre-battle Shop Items Grid (All 4 items) */}
@@ -505,16 +722,38 @@ export const StageSelectView: React.FC<{
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              sound.playDeploy();
-              onStartBattle(selectedStage);
-            }}
-            className="shibu-cta w-full rounded-xl py-3 font-extrabold text-base tracking-wide cursor-pointer"
-          >
-            出陣する！ / START BATTLE
-          </button>
+          {canLaunchSubStory ? (
+            <button
+              type="button"
+              onClick={() => {
+                sound.playDeploy();
+                onStartBattle(selectedStage);
+              }}
+              className="shibu-cta w-full rounded-xl py-3 font-extrabold text-base tracking-wide cursor-pointer"
+            >
+              出陣する！ / START BATTLE
+            </button>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled
+                className="rounded-xl py-3 border-2 border-[#94A3B8] bg-slate-200 text-slate-500 font-extrabold text-xs cursor-not-allowed"
+              >
+                敵キャラ未所持のため出陣不可
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  onOpenGacha?.();
+                }}
+                className="shibu-cta rounded-xl py-3 font-extrabold text-sm cursor-pointer"
+              >
+                ガチャで敵キャラを獲得 →
+              </button>
+            </div>
+          )}
         </div>
       </div>
       )}
@@ -595,7 +834,7 @@ export const PowerUpView: React.FC<{
                     <span className="text-xs sm:text-sm font-extrabold truncate">{cat.name}</span>
                     {cat.onlineOnly && (
                       <span className="px-1 py-0.2 rounded bg-[#E0F2FE] border border-[#7DD3FC] text-[9px] font-extrabold text-[#0369A1] shrink-0">
-                        オンライン
+                        敵・サブ/対人
                       </span>
                     )}
                   </div>
@@ -650,12 +889,17 @@ function getSpeedLabel(speed: number): string {
 
 export const DeckView: React.FC<{
   save: GameSaveState;
-  onToggleDeckCat: (catId: string, deckTarget: 'OFFLINE' | 'ONLINE') => void;
+  onToggleDeckCat: (catId: string, deckTarget: 'OFFLINE' | 'ONLINE' | 'SUB') => void;
   onCopyNormalToOnline: () => void;
   onBack: () => void;
 }> = ({ save, onToggleDeckCat, onCopyNormalToOnline, onBack }) => {
-  const [deckTarget, setDeckTarget] = useState<'OFFLINE' | 'ONLINE'>('OFFLINE');
-  const activeDeckIds = deckTarget === 'ONLINE' ? getOnlineDeckIds(save) : save.deckIds;
+  const [deckTarget, setDeckTarget] = useState<'OFFLINE' | 'ONLINE' | 'SUB'>('OFFLINE');
+  const activeDeckIds =
+    deckTarget === 'ONLINE'
+      ? getOnlineDeckIds(save)
+      : deckTarget === 'SUB'
+      ? getSubStoryDeckIds(save)
+      : save.deckIds;
 
   const [selectedCatId, setSelectedCatId] = useState<string>(
     save.deckIds[0] ?? CAT_UNITS[0].id
@@ -679,11 +923,14 @@ export const DeckView: React.FC<{
     ? TRAIT_DETAIL_MAP[selectedCat.strongAgainst]
     : null;
 
-  const isRestrictedOnlineOnly =
+  const isRestrictedEnemyInMain =
     deckTarget === 'OFFLINE' && Boolean(selectedCat.onlineOnly);
+  const isRestrictedAllyInSub =
+    deckTarget === 'SUB' && !selectedCat.onlineOnly;
+  const isRestrictedByMode = isRestrictedEnemyInMain || isRestrictedAllyInSub;
   const canRemoveFromDeck = isSelectedInDeck && activeDeckIds.length > 1;
   const canAddToDeck =
-    !isSelectedInDeck && activeDeckIds.length < 5 && !isRestrictedOnlineOnly;
+    !isSelectedInDeck && activeDeckIds.length < 5 && !isRestrictedByMode;
 
   const deckHeaderTabs = (
     <div className="flex items-center gap-1 p-1 rounded-xl bg-[#DCE4EC] border-2 border-[#3E4856]">
@@ -705,6 +952,21 @@ export const DeckView: React.FC<{
         type="button"
         onClick={() => {
           sound.playClick();
+          setDeckTarget('SUB');
+        }}
+        className={`px-2.5 py-1 rounded-lg text-xs font-extrabold transition-colors cursor-pointer flex items-center gap-1 ${
+          deckTarget === 'SUB'
+            ? 'bg-[#C7D2FE] text-[#1E1B4B] shadow-xs'
+            : 'text-[#475569] hover:text-[#0F172A]'
+        }`}
+      >
+        <BookOpen className="w-3 h-3" />
+        <span>サブストーリー</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          sound.playClick();
           setDeckTarget('ONLINE');
         }}
         className={`px-2.5 py-1 rounded-lg text-xs font-extrabold transition-colors cursor-pointer flex items-center gap-1 ${
@@ -714,7 +976,7 @@ export const DeckView: React.FC<{
         }`}
       >
         <Globe className="w-3 h-3" />
-        <span>オンライン専用デッキ</span>
+        <span>オンライン専用</span>
       </button>
     </div>
   );
@@ -733,14 +995,20 @@ export const DeckView: React.FC<{
           {/* Active Deck */}
           <div
             className={`border-2 border-[#3E4856] rounded-xl p-2.5 shrink-0 ${
-              deckTarget === 'ONLINE' ? 'bg-[#E0F2FE]' : 'bg-[#E7EDF2]'
+              deckTarget === 'ONLINE'
+                ? 'bg-[#E0F2FE]'
+                : deckTarget === 'SUB'
+                ? 'bg-[#E0E7FF]'
+                : 'bg-[#E7EDF2]'
             }`}
           >
             <div className="flex items-center justify-between mb-1.5 gap-2">
               <span className="text-xs font-extrabold text-[#334155]">
                 {deckTarget === 'ONLINE'
                   ? `オンライン対戦デッキ（${activeDeckIds.length}/5体 · 敵キャラ編成可）`
-                  : `通常 / オフラインデッキ（${activeDeckIds.length}/5体）`}
+                  : deckTarget === 'SUB'
+                  ? `サブストーリー専用デッキ（${activeDeckIds.length}/5体 · 所持敵キャラのみ）`
+                  : `通常 / メインストーリーデッキ（${activeDeckIds.length}/5体）`}
               </span>
               {deckTarget === 'ONLINE' ? (
                 <button
@@ -806,7 +1074,9 @@ export const DeckView: React.FC<{
                         )}
                       </>
                     ) : (
-                      <span className="text-[10px] font-semibold text-[#94A3B8]">空き枠</span>
+                      <span className="text-[10px] font-semibold text-[#94A3B8]">
+                        {deckTarget === 'SUB' && slotIdx === 0 ? '敵未所持' : '空き枠'}
+                      </span>
                     )}
                   </div>
                 );
@@ -821,7 +1091,9 @@ export const DeckView: React.FC<{
               const inDeck = activeDeckIds.includes(cat.id);
               const isInspected = cat.id === selectedCat.id;
               const lv = save.catLevels[cat.id] ?? 1;
-              const blockedOffline = deckTarget === 'OFFLINE' && Boolean(cat.onlineOnly);
+              const blockedByMode =
+                (deckTarget === 'OFFLINE' && Boolean(cat.onlineOnly)) ||
+                (deckTarget === 'SUB' && !cat.onlineOnly);
 
               return (
                 <div
@@ -834,6 +1106,8 @@ export const DeckView: React.FC<{
                       : inDeck
                       ? deckTarget === 'ONLINE'
                         ? 'border-[#3E4856] bg-[#BAE6FD]'
+                        : deckTarget === 'SUB'
+                        ? 'border-[#3E4856] bg-[#C7D2FE]'
                         : 'border-[#3E4856] bg-[#FCE09B]'
                       : 'border-[#3E4856] bg-white hover:bg-[#F8FAFC]'
                   }`}
@@ -858,7 +1132,7 @@ export const DeckView: React.FC<{
                         <span>·</span>
                         <span className="font-num">{cat.cost}円</span>
                         {cat.onlineOnly ? (
-                          <span className="text-[#0369A1]">· オンライン専用</span>
+                          <span className="text-[#4338CA]">· 敵キャラ</span>
                         ) : cat.strongAgainst ? (
                           <span className="text-[#B45309]">· 特効</span>
                         ) : null}
@@ -867,9 +1141,15 @@ export const DeckView: React.FC<{
                   </button>
 
                   {unlocked && (
-                    blockedOffline ? (
-                      <span className="px-1.5 py-1 rounded-lg bg-[#E0F2FE] border border-[#7DD3FC] text-[9px] font-extrabold text-[#0369A1] shrink-0">
-                        限定
+                    blockedByMode ? (
+                      <span
+                        className={`px-1.5 py-1 rounded-lg border text-[9px] font-extrabold shrink-0 ${
+                          deckTarget === 'SUB'
+                            ? 'bg-slate-100 border-slate-300 text-slate-500'
+                            : 'bg-[#E0F2FE] border-[#7DD3FC] text-[#0369A1]'
+                        }`}
+                      >
+                        {deckTarget === 'SUB' ? '味方不可' : 'サブ/対人'}
                       </span>
                     ) : (
                       <button
@@ -920,8 +1200,8 @@ export const DeckView: React.FC<{
                     {selectedCat.rarity}
                   </span>
                   {selectedCat.onlineOnly && (
-                    <span className="px-1.5 py-0.5 rounded bg-[#E0F2FE] border border-[#0284C7] text-[10px] font-extrabold text-[#0369A1]">
-                      オンライン専用
+                    <span className="px-1.5 py-0.5 rounded bg-[#E0E7FF] border border-[#4338CA] text-[10px] font-extrabold text-[#3730A3]">
+                      オンライン・サブ専用
                     </span>
                   )}
                   <span className="text-[10px] font-bold tracking-wider text-[#64748B] truncate">
@@ -1028,7 +1308,7 @@ export const DeckView: React.FC<{
               <div
                 className={`border rounded-lg px-2.5 py-1 text-[11px] font-bold ${
                   selectedCat.onlineOnly
-                    ? 'bg-[#E0F2FE] border-[#7DD3FC] text-[#0369A1]'
+                    ? 'bg-[#E0E7FF] border-[#818CF8] text-[#3730A3]'
                     : traitInfo
                     ? traitInfo.colorClass
                     : 'bg-slate-50 border-slate-200 text-[#475569]'
@@ -1036,7 +1316,7 @@ export const DeckView: React.FC<{
               >
                 特性:{' '}
                 {selectedCat.onlineOnly
-                  ? 'オンライン対戦専用キャラ（オフライン出撃不可）'
+                  ? 'オンライン対戦 ＆ サブストーリー専用（メイン編は出撃不可）'
                   : traitInfo
                   ? traitInfo.label
                   : '特殊属性なし（汎用ステータス型）'}
@@ -1054,16 +1334,39 @@ export const DeckView: React.FC<{
             <div className="w-full rounded-xl py-2 bg-slate-200 border-2 border-[#94A3B8] text-center text-xs font-extrabold text-[#475569]">
               ガチャで獲得後に編成可能
             </div>
-          ) : isRestrictedOnlineOnly ? (
+          ) : isRestrictedEnemyInMain ? (
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  setDeckTarget('SUB');
+                }}
+                className="w-full rounded-xl py-2 border-2 border-[#3E4856] bg-[#C7D2FE] hover:bg-[#A5B4FC] text-[11px] font-extrabold text-[#1E1B4B] cursor-pointer"
+              >
+                サブストーリーで編成 →
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  setDeckTarget('ONLINE');
+                }}
+                className="w-full rounded-xl py-2 border-2 border-[#3E4856] bg-[#BAE6FD] hover:bg-[#7DD3FC] text-[11px] font-extrabold text-[#0F172A] cursor-pointer"
+              >
+                オンラインで編成 →
+              </button>
+            </div>
+          ) : isRestrictedAllyInSub ? (
             <button
               type="button"
               onClick={() => {
                 sound.playClick();
-                setDeckTarget('ONLINE');
+                setDeckTarget('OFFLINE');
               }}
-              className="w-full rounded-xl py-2 border-2 border-[#3E4856] bg-[#BAE6FD] hover:bg-[#7DD3FC] text-xs font-extrabold text-[#0F172A] cursor-pointer"
+              className="w-full rounded-xl py-2 border-2 border-[#3E4856] bg-[#FCE09B] hover:brightness-105 text-xs font-extrabold text-[#0F172A] cursor-pointer"
             >
-              オンライン専用デッキに切り替えて編成する →
+              サブストーリーは敵キャラ専用（通常デッキへ切替 →）
             </button>
           ) : isSelectedInDeck ? (
             <button
@@ -1109,152 +1412,214 @@ export const GachaView: React.FC<{
   save: GameSaveState;
   onPullGacha: (
     mode: 'CATFOOD' | 'RARE_TICKET' | 'NORMAL_TICKET',
-    banner: 'CAT' | 'ENEMY'
-  ) => string | null;
+    banner: GachaBannerId
+  ) => { unitId: string; bonusXp: number } | null;
   onBack: () => void;
 }> = ({ save, onPullGacha, onBack }) => {
-  const [pulledId, setPulledId] = useState<string | null>(null);
+  const [pulledResult, setPulledResult] = useState<{ unitId: string; bonusXp: number } | null>(null);
 
-  const pulledUnit = CAT_UNITS.find((c) => c.id === pulledId);
+  const pulledUnit = pulledResult
+    ? CAT_UNITS.find((c) => c.id === pulledResult.unitId)
+    : undefined;
+  const pulledBaseTicket =
+    pulledResult &&
+    (pulledResult.unitId === 'base_cannon' || pulledResult.unitId === 'base_wallet')
+      ? BASE_UPGRADE_TICKETS[pulledResult.unitId]
+      : undefined;
+  const mainCleared = isMainStoryCleared(save);
 
   const triggerPull = (
     mode: 'CATFOOD' | 'RARE_TICKET' | 'NORMAL_TICKET',
-    banner: 'CAT' | 'ENEMY'
+    banner: GachaBannerId
   ) => {
-    const id = onPullGacha(mode, banner);
-    if (id) {
+    const res = onPullGacha(mode, banner);
+    if (res) {
       sound.playVictory();
-      setPulledId(id);
+      setPulledResult(res);
     }
   };
 
   return (
     <SubScreenShell titleJa="渋にゃんガチャ" titleEn="GACHA" save={save} onBack={onBack}>
       <div className="grid grid-cols-12 gap-3 h-full min-h-0">
-        {/* Left: Two Separate Gacha Frames */}
-        <div className="col-span-7 flex flex-col gap-2.5 h-full min-h-0">
-          {/* Frame 1: Ally Cat Gacha */}
-          <div className="flex-1 min-h-0 bg-[#E7EDF2] border-2 border-[#3E4856] rounded-2xl p-3 flex flex-col justify-between shadow-[0_2px_0_#BAC4CF]">
+        {/* Left: Three Gacha Frames */}
+        <div className="col-span-7 flex flex-col gap-2 h-full min-h-0 overflow-y-auto pr-1">
+          {/* Frame 1: 渋にゃんガチャ (Normal Initial Allies + Base Power-up Tickets) */}
+          <div className="bg-[#E7EDF2] border-2 border-[#3E4856] rounded-2xl p-2.5 flex flex-col justify-between shadow-[0_2px_0_#BAC4CF] shrink-0">
             <div>
               <div className="flex items-center justify-between gap-2 mb-0.5">
-                <span className="text-[10px] font-extrabold text-[#B45309]">
-                  PICKUP EVENT · 味方ガチャ
+                <span className="text-[10px] font-extrabold text-[#475569]">
+                  NORMAL CAPSULE · 初期味方 ＆ 城設備
                 </span>
-                <span className="px-1.5 py-0.5 rounded bg-[#FCE09B] border border-[#3E4856] text-[9px] font-extrabold text-[#0F172A]">
-                  通常・オンライン両用
+                <span className="px-1.5 py-0.5 rounded bg-white border border-[#3E4856] text-[9px] font-extrabold text-[#0F172A]">
+                  初期味方・パワーアップ券のみ
                 </span>
               </div>
-              <h2 className="text-base font-extrabold text-[#0F172A] leading-tight">
-                超激レア出現！渋猫祭ガチャ
+              <h2 className="text-sm font-extrabold text-[#0F172A] leading-tight">
+                渋にゃんガチャ
               </h2>
-              <p className="text-[11px] text-[#334155] mt-0.5">
-                渋にゃん軍団の仲間が排出されます（貯蔵庫へ送られます）。
+              <p className="text-[10px] text-[#334155] mt-0.5">
+                通常の初期味方キャラと、渋にゃん砲・お財布のパワーアップ券のみが出現します。
               </p>
+              <div className="flex items-center gap-1 flex-wrap mt-1">
+                {GACHA_RATE_INFO.SHIBUNYAN.map((r) => (
+                  <span
+                    key={r.label}
+                    className={`px-1.5 py-0.2 rounded border text-[9px] font-extrabold ${r.colorClass}`}
+                  >
+                    {r.label} <span className="font-num">{r.ratePct}%</span>
+                  </span>
+                ))}
+              </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2 mt-2">
-              <button
-                type="button"
-                disabled={save.catFood < 150}
-                onClick={() => triggerPull('CATFOOD', 'CAT')}
-                className={`rounded-xl py-2 px-1.5 border-2 border-[#3E4856] flex flex-col items-center cursor-pointer ${
-                  save.catFood >= 150 ? 'shibu-cta' : 'bg-slate-200 text-slate-500 cursor-not-allowed'
-                }`}
-              >
-                <span className="text-xs font-extrabold">レアガチャ</span>
-                <span className="font-num text-[10px] font-bold">ネコカン 150</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={save.rareTickets < 1}
-                onClick={() => triggerPull('RARE_TICKET', 'CAT')}
-                className={`rounded-xl py-2 px-1.5 border-2 border-[#3E4856] flex flex-col items-center cursor-pointer ${
-                  save.rareTickets >= 1
-                    ? 'bg-[#FCE09B] hover:brightness-105'
-                    : 'bg-slate-200 text-slate-500 cursor-not-allowed'
-                }`}
-              >
-                <span className="text-xs font-extrabold">レアチケ使用</span>
-                <span className="font-num text-[10px] font-bold">所持 {save.rareTickets}枚</span>
-              </button>
-
+            <div className="grid grid-cols-2 gap-1.5 mt-2">
               <button
                 type="button"
                 disabled={save.normalTickets < 1}
-                onClick={() => triggerPull('NORMAL_TICKET', 'CAT')}
-                className={`rounded-xl py-2 px-1.5 border-2 border-[#3E4856] flex flex-col items-center cursor-pointer ${
+                onClick={() => triggerPull('NORMAL_TICKET', 'SHIBUNYAN')}
+                className={`rounded-xl py-1.5 px-2 border-2 border-[#3E4856] flex flex-col items-center cursor-pointer ${
                   save.normalTickets >= 1
-                    ? 'bg-white hover:bg-slate-50'
+                    ? 'bg-white hover:bg-[#FFFBEB] shadow-[0_2px_0_#94A3B8]'
                     : 'bg-slate-200 text-slate-500 cursor-not-allowed'
                 }`}
               >
-                <span className="text-xs font-extrabold">にゃんチケ</span>
+                <span className="text-[11px] font-extrabold">にゃんチケ使用</span>
                 <span className="font-num text-[10px] font-bold">所持 {save.normalTickets}枚</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={save.catFood < 50}
+                onClick={() => triggerPull('CATFOOD', 'SHIBUNYAN')}
+                className={`rounded-xl py-1.5 px-2 border-2 border-[#3E4856] flex flex-col items-center cursor-pointer ${
+                  save.catFood >= 50 ? 'shibu-cta' : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                }`}
+              >
+                <span className="text-[11px] font-extrabold">通常ガチャ</span>
+                <span className="font-num text-[10px] font-bold">ネコカン 50</span>
               </button>
             </div>
           </div>
 
-          {/* Frame 2: Separate Enemy Character Gacha */}
-          <div className="flex-1 min-h-0 bg-[#E0F2FE] border-2 border-[#3E4856] rounded-2xl p-3 flex flex-col justify-between shadow-[0_2px_0_#7DD3FC]">
+          {/* Frame 2: 超激レア出現！渋猫祭ガチャ (All Ally Characters) */}
+          <div className="bg-[#FEF3C7] border-2 border-[#3E4856] rounded-2xl p-2.5 flex flex-col justify-between shadow-[0_2px_0_#D97706] shrink-0">
             <div>
               <div className="flex items-center justify-between gap-2 mb-0.5">
-                <span className="text-[10px] font-extrabold text-[#0369A1]">
-                  SPECIAL BANNER · 別枠ガチャ
+                <span className="text-[10px] font-extrabold text-[#B45309]">
+                  ALLY FESTIVAL · 味方限定フェス
                 </span>
-                <span className="px-1.5 py-0.5 rounded bg-[#BAE6FD] border border-[#0284C7] text-[9px] font-extrabold text-[#0369A1]">
-                  オンライン対戦専用
+                <span className="px-1.5 py-0.5 rounded bg-white border border-[#D97706] text-[9px] font-extrabold text-[#92400E]">
+                  味方キャラ全体
                 </span>
               </div>
-              <h2 className="text-base font-extrabold text-[#0F172A] leading-tight">
-                敵キャラ専用スカウトガチャ
+              <h2 className="text-sm font-extrabold text-[#0F172A] leading-tight">
+                超激レア出現！渋猫祭ガチャ
               </h2>
-              <p className="text-[11px] text-[#334155] mt-0.5">
-                全8種の敵モブ・ボスのみが出現！オンライン専用デッキで編成可能。
+              <p className="text-[10px] text-[#334155] mt-0.5">
+                基本から超激レアまで、渋にゃん軍団の味方キャラクターが全体排出されます。
               </p>
+              <div className="flex items-center gap-1 flex-wrap mt-1">
+                {GACHA_RATE_INFO.SHIBUNYAN_FEST.map((r) => (
+                  <span
+                    key={r.label}
+                    className={`px-1.5 py-0.2 rounded border text-[9px] font-extrabold ${r.colorClass}`}
+                  >
+                    {r.label} <span className="font-num">{r.ratePct}%</span>
+                  </span>
+                ))}
+              </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2 mt-2">
+            <div className="grid grid-cols-2 gap-1.5 mt-2">
               <button
                 type="button"
                 disabled={save.catFood < 150}
-                onClick={() => triggerPull('CATFOOD', 'ENEMY')}
-                className={`rounded-xl py-2 px-1.5 border-2 border-[#3E4856] flex flex-col items-center cursor-pointer ${
-                  save.catFood >= 150
-                    ? 'bg-[#38BDF8] text-[#0F172A] shadow-[0_2px_0_#0284C7] hover:brightness-105'
-                    : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                onClick={() => triggerPull('CATFOOD', 'SHIBUNYAN_FEST')}
+                className={`rounded-xl py-1.5 px-2 border-2 border-[#3E4856] flex flex-col items-center cursor-pointer ${
+                  save.catFood >= 150 ? 'shibu-cta' : 'bg-slate-200 text-slate-500 cursor-not-allowed'
                 }`}
               >
-                <span className="text-xs font-extrabold">敵スカウト</span>
+                <span className="text-[11px] font-extrabold">渋猫祭ガチャ</span>
                 <span className="font-num text-[10px] font-bold">ネコカン 150</span>
               </button>
 
               <button
                 type="button"
                 disabled={save.rareTickets < 1}
-                onClick={() => triggerPull('RARE_TICKET', 'ENEMY')}
-                className={`rounded-xl py-2 px-1.5 border-2 border-[#3E4856] flex flex-col items-center cursor-pointer ${
+                onClick={() => triggerPull('RARE_TICKET', 'SHIBUNYAN_FEST')}
+                className={`rounded-xl py-1.5 px-2 border-2 border-[#3E4856] flex flex-col items-center cursor-pointer ${
                   save.rareTickets >= 1
-                    ? 'bg-[#BAE6FD] hover:brightness-105'
+                    ? 'bg-white hover:bg-[#FFFBEB]'
                     : 'bg-slate-200 text-slate-500 cursor-not-allowed'
                 }`}
               >
-                <span className="text-xs font-extrabold">レアチケ使用</span>
+                <span className="text-[11px] font-extrabold">レアチケ使用</span>
                 <span className="font-num text-[10px] font-bold">所持 {save.rareTickets}枚</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Frame 3: 渋にゃんこ帝国軍ガチャ (All Characters: Allies + Enemies) */}
+          <div className="bg-gradient-to-br from-[#E0E7FF] to-[#EDE9FE] border-2 border-[#3E4856] rounded-2xl p-2.5 flex flex-col justify-between shadow-[0_2px_0_#6366F1] shrink-0">
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-0.5">
+                <span className="text-[10px] font-extrabold text-[#4338CA]">
+                  EMPIRE GRAND BANNER · 味方＆敵キャラ全排出
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-white border border-[#4338CA] text-[9px] font-extrabold text-[#3730A3]">
+                  {mainCleared ? '全キャラ +1500XP付' : '全16キャラ対象'}
+                </span>
+              </div>
+              <h2 className="text-sm font-extrabold text-[#0F172A] leading-tight">
+                渋にゃんこ帝国軍 ガチャ
+              </h2>
+              <p className="text-[10px] text-[#334155] mt-0.5">
+                味方キャラ＆敵キャラを含む全キャラクターが全体排出！敵キャラはサブストーリー・オンライン対戦で出撃可能。
+              </p>
+              <div className="flex items-center gap-1 flex-wrap mt-1">
+                {GACHA_RATE_INFO.EMPIRE.map((r) => (
+                  <span
+                    key={r.label}
+                    className={`px-1.5 py-0.2 rounded border text-[9px] font-extrabold ${r.colorClass}`}
+                  >
+                    {r.label} <span className="font-num">{r.ratePct}%</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 mt-2">
+              <button
+                type="button"
+                disabled={save.catFood < 150}
+                onClick={() => triggerPull('CATFOOD', 'EMPIRE')}
+                className={`rounded-xl py-1.5 px-2 border-2 border-[#3E4856] flex flex-col items-center cursor-pointer ${
+                  save.catFood >= 150
+                    ? 'bg-[#818CF8] text-white shadow-[0_2px_0_#4338CA] hover:brightness-105'
+                    : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                }`}
+              >
+                <span className="text-[11px] font-extrabold">
+                  {mainCleared ? '帝国軍ガチャ (+1500XP)' : '帝国軍ガチャ'}
+                </span>
+                <span className="font-num text-[10px] font-bold">ネコカン 150</span>
               </button>
 
               <button
                 type="button"
-                disabled={save.normalTickets < 1}
-                onClick={() => triggerPull('NORMAL_TICKET', 'ENEMY')}
-                className={`rounded-xl py-2 px-1.5 border-2 border-[#3E4856] flex flex-col items-center cursor-pointer ${
-                  save.normalTickets >= 1
-                    ? 'bg-white hover:bg-slate-50'
+                disabled={save.rareTickets < 1}
+                onClick={() => triggerPull('RARE_TICKET', 'EMPIRE')}
+                className={`rounded-xl py-1.5 px-2 border-2 border-[#3E4856] flex flex-col items-center cursor-pointer ${
+                  save.rareTickets >= 1
+                    ? 'bg-white text-[#3730A3] hover:bg-[#EEF2FF]'
                     : 'bg-slate-200 text-slate-500 cursor-not-allowed'
                 }`}
               >
-                <span className="text-xs font-extrabold">にゃんチケ</span>
-                <span className="font-num text-[10px] font-bold">EX敵 / {save.normalTickets}枚</span>
+                <span className="text-[11px] font-extrabold">
+                  {mainCleared ? 'レアチケ (+1500XP)' : 'レアチケ使用'}
+                </span>
+                <span className="font-num text-[10px] font-bold">所持 {save.rareTickets}枚</span>
               </button>
             </div>
           </div>
@@ -1264,13 +1629,13 @@ export const GachaView: React.FC<{
         <div className="col-span-5 bg-white border-2 border-[#3E4856] rounded-2xl p-4 h-full flex flex-col items-center justify-center text-center">
           {pulledUnit ? (
             <>
-              <div className="flex items-center gap-1.5 mb-1">
+              <div className="flex items-center gap-1.5 mb-1 flex-wrap justify-center">
                 <span className="text-[11px] font-extrabold text-[#D97706]">
                   {pulledUnit.rarity} 獲得！
                 </span>
                 {pulledUnit.onlineOnly ? (
-                  <span className="px-1.5 py-0.5 rounded bg-[#E0F2FE] border border-[#0284C7] text-[10px] font-extrabold text-[#0369A1]">
-                    敵キャラ · オンライン専用
+                  <span className="px-1.5 py-0.5 rounded bg-[#E0E7FF] border border-[#4338CA] text-[10px] font-extrabold text-[#3730A3]">
+                    敵キャラ · オンライン/サブ用
                   </span>
                 ) : (
                   <span className="px-1.5 py-0.5 rounded bg-[#FEF3C7] border border-[#D97706] text-[10px] font-extrabold text-[#92400E]">
@@ -1280,10 +1645,39 @@ export const GachaView: React.FC<{
               </div>
               <CatSprite catId={pulledUnit.id} size={78} className="animate-float-slow mb-1.5" />
               <div className="text-base font-extrabold text-[#0F172A]">{pulledUnit.name}</div>
-              <div className="text-[11px] text-[#475569] mt-0.5">
+              {pulledResult && pulledResult.bonusXp > 0 && (
+                <div className="mt-1 px-2.5 py-0.5 rounded-lg bg-[#EDE9FE] border border-[#7C3AED] font-num text-[11px] font-extrabold text-[#5B21B6]">
+                  メイン攻略特典 +{pulledResult.bonusXp.toLocaleString()} XP 獲得！
+                </div>
+              )}
+              <div className="text-[11px] text-[#475569] mt-1">
                 {pulledUnit.onlineOnly
-                  ? '貯蔵庫から解放後、オンライン専用デッキで編成可能'
+                  ? '貯蔵庫から「使う」で解放・強化後、サブストーリーやオンラインに出撃可能'
                   : '貯蔵庫に保管されました'}
+              </div>
+            </>
+          ) : pulledBaseTicket ? (
+            <>
+              <div className="flex items-center gap-1.5 mb-2 flex-wrap justify-center">
+                <span className="text-[11px] font-extrabold text-[#0369A1]">
+                  {pulledBaseTicket.rarity} 獲得！
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-[#E0F2FE] border border-[#0284C7] text-[10px] font-extrabold text-[#0369A1]">
+                  城設備パワーアップ券
+                </span>
+              </div>
+              <div className="w-18 h-18 rounded-2xl bg-[#E0F2FE] border-2 border-[#3E4856] flex items-center justify-center mb-2 animate-float-slow">
+                {pulledBaseTicket.id === 'base_cannon' ? (
+                  <Zap className="w-9 h-9 text-[#0284C7]" />
+                ) : (
+                  <Coins className="w-9 h-9 text-[#D97706]" />
+                )}
+              </div>
+              <div className="text-base font-extrabold text-[#0F172A]">
+                {pulledBaseTicket.name}
+              </div>
+              <div className="text-[11px] text-[#475569] mt-1">
+                {pulledBaseTicket.description}
               </div>
             </>
           ) : (
@@ -1291,7 +1685,7 @@ export const GachaView: React.FC<{
               <Sparkles className="w-9 h-9 text-[#D97706] mb-2" />
               <div className="text-sm font-bold text-[#334155]">カプセル待機中</div>
               <div className="text-xs text-[#64748B] mt-1">
-                左の「味方枠」または「敵キャラ別枠」からガチャを回そう
+                左の3種類のガチャから好きな枠を選んで回そう！
               </div>
             </>
           )}
@@ -1313,11 +1707,61 @@ export const StorageView: React.FC<{
       {save.storageUnitIds.length === 0 ? (
         <div className="h-full flex flex-col items-center justify-center text-center bg-white border-2 border-[#CBD5E1] rounded-2xl p-6">
           <p className="text-sm font-bold text-[#334155]">貯蔵庫は空です</p>
-          <p className="text-xs text-[#64748B] mt-1">ガチャで獲得したキャラがここに保管されます。</p>
+          <p className="text-xs text-[#64748B] mt-1">ガチャで獲得したキャラやパワーアップ券が保管されます。</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           {save.storageUnitIds.map((id, idx) => {
+            if (id === 'base_cannon' || id === 'base_wallet') {
+              const ticket = BASE_UPGRADE_TICKETS[id];
+              return (
+                <div
+                  key={`${id}-${idx}`}
+                  className="bg-[#F0F9FF] border-2 border-[#3E4856] rounded-xl p-3 flex items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-10.5 h-10.5 rounded-lg bg-white border border-[#7DD3FC] flex items-center justify-center shrink-0">
+                      {id === 'base_cannon' ? (
+                        <Zap className="w-5 h-5 text-[#0284C7]" />
+                      ) : (
+                        <Coins className="w-5 h-5 text-[#D97706]" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-extrabold truncate text-[#0F172A]">
+                        {ticket.name}
+                      </div>
+                      <div className="text-[10px] font-bold text-[#0369A1]">
+                        {ticket.rarity} · 城設備Lv+1
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playUpgrade();
+                        onUseStorageUnit(idx);
+                      }}
+                      className="shibu-cta rounded-lg px-2.5 py-1 text-[11px] font-extrabold cursor-pointer"
+                    >
+                      使う
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        onExchangeStorageUnit(idx);
+                      }}
+                      className="shibu-btn rounded-lg px-2 py-1 text-[11px] font-bold cursor-pointer"
+                    >
+                      +200XP
+                    </button>
+                  </div>
+                </div>
+              );
+            }
+
             const cat = CAT_UNITS.find((c) => c.id === id);
             if (!cat) return null;
             return (
@@ -1331,8 +1775,8 @@ export const StorageView: React.FC<{
                     <div className="flex items-center gap-1">
                       <span className="text-xs sm:text-sm font-extrabold truncate">{cat.name}</span>
                       {cat.onlineOnly && (
-                        <span className="px-1 py-0.2 rounded bg-[#E0F2FE] border border-[#7DD3FC] text-[9px] font-extrabold text-[#0369A1] shrink-0">
-                          オンライン専用
+                        <span className="px-1 py-0.2 rounded bg-[#E0E7FF] border border-[#818CF8] text-[9px] font-extrabold text-[#3730A3] shrink-0">
+                          敵・サブ/対人
                         </span>
                       )}
                     </div>

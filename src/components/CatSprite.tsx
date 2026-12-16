@@ -203,6 +203,19 @@ export const EnemySprite: React.FC<EnemySpriteProps> = ({
   isAttacking = false,
   className = '',
 }) => {
+  if (enemyId.startsWith('ally_')) {
+    const catId = enemyId.slice('ally_'.length);
+    return (
+      <span
+        className={`inline-flex items-center justify-center shrink-0 ${isAttacking ? 'scale-110 rotate-6' : ''} transition-transform duration-100 ${className}`}
+      >
+        <span className="-scale-x-100 inline-flex items-center justify-center">
+          <CatSprite catId={catId} size={size} />
+        </span>
+      </span>
+    );
+  }
+
   const stroke = '#2D3748';
 
   const isFloating = enemyId === 'bunbun_shibu' || enemyId === 'abyss_bunbun';

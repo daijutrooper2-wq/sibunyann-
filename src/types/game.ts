@@ -39,10 +39,13 @@ export interface OnlineRoomData {
   winner?: 'host' | 'guest' | null;
 }
 
+export type OfflineChapter = 'SUB' | 'MAIN' | 'CHALLENGE';
+
 export type ScreenView =
   | 'HOME'
   | 'TITLE'
   | 'BATTLE_MODE'
+  | 'OFFLINE_CHAPTER_SELECT'
   | 'STAGE_SELECT'
   | 'ONLINE_LOBBY'
   | 'ONLINE_BATTLE'
@@ -107,6 +110,7 @@ export interface StageWave {
 
 export interface StageData {
   id: string;
+  chapter?: OfflineChapter;
   prefecture: string;
   title: string;
   englishTitle: string;
@@ -229,6 +233,7 @@ export interface GameSaveState {
   catLevels: Record<string, number>;
   deckIds: string[];
   onlineDeckIds?: string[];
+  subDeckIds?: string[];
   storageUnitIds: string[];
   clearedStageIds: string[];
   claimedMissionIds: string[];

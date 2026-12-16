@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Cpu, FastForward, Lock, Pause, Play, RotateCcw, Shield, Sparkles, Zap } from 'lucide-react';
-import { CAT_UNITS, ENEMY_UNITS, getEnemyTraits } from '../data/gameData';
+import { CAT_UNITS, ENEMY_UNITS, getEnemyTraits, getSubStoryDeckIds } from '../data/gameData';
 import { GameSaveState, StageData, Trait } from '../types/game';
 import { sound } from '../utils/sound';
 import { CatSprite, EnemySprite } from './CatSprite';
@@ -68,6 +68,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   onFinish,
   onExit,
 }) => {
+  const isSubStory = stage.chapter === 'SUB';
   const hasSpeedUp = save.activeBoosts.speedUp && save.items.speedUp > 0;
   const hasRichCat = save.activeBoosts.richCat && save.items.richCat > 0;
   const hasCatCpu = save.activeBoosts.catCpu && save.items.catCpu > 0;
@@ -125,9 +126,13 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   const catCpuOnRef = useRef(catCpuOn);
   catCpuOnRef.current = catCpuOn;
 
-  const deckDefs = save.deckIds
-    .map((id) => CAT_UNITS.find((c) => c.id === id && !c.onlineOnly))
-    .filter((c): c is NonNullable<typeof c> => Boolean(c));
+  const deckDefs = (
+    isSubStory
+      ? getSubStoryDeckIds(save).map((id) =>
+          CAT_UNITS.find((c) => c.id === id && Boolean(c.onlineOnly))
+        )
+      : save.deckIds.map((id) => CAT_UNITS.find((c) => c.id === id && !c.onlineOnly))
+  ).filter((c): c is NonNullable<typeof c> => Boolean(c));
 
   const workerUpgradeCost = (lvl: number) => (lvl >= 8 ? 0 : 120 + (lvl - 1) * 140);
 
@@ -146,7 +151,8 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     const s = stateRef.current;
     if (s.finished || pausedRef.current) return;
     const def = CAT_UNITS.find((c) => c.id === catId);
-    if (!def || def.onlineOnly) return;
+    if (!def) return;
+    if (isSubStory ? !def.onlineOnly : Boolean(def.onlineOnly)) return;
     if ((s.cooldowns[catId] ?? 0) > 0) return;
     if (s.money < def.cost) return;
 
@@ -544,7 +550,9 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
       {/* BATTLE ARENA (Horizontally Slidable Only) */}
       <SlidableArena
         gradientClassName={
-          stage.isExtreme
+          isSubStory
+            ? 'bg-gradient-to-b from-[#1E1B4B] via-[#4C1D95] to-[#E2E8F0]'
+            : stage.isExtreme
             ? 'bg-gradient-to-b from-[#3B0764] via-[#7F1D1D] to-[#E2E8F0]'
             : 'bg-gradient-to-b from-[#DCE5EE] via-[#EFF3F6] to-[#D6DFEA]'
         }
@@ -553,13 +561,13 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
             viewBox="0 0 1000 180"
             preserveAspectRatio="none"
             className={`absolute bottom-[28%] left-0 w-full h-28 sm:h-36 pointer-events-none ${
-              stage.isExtreme ? 'opacity-40' : 'opacity-25'
+              stage.isExtreme || isSubStory ? 'opacity-40' : 'opacity-25'
             }`}
             aria-hidden="true"
           >
             <path
               d="M0 180 L0 110 L45 110 L45 70 L95 70 L95 125 L140 125 L140 50 L190 50 L190 120 L260 120 L260 85 L320 85 L320 130 L410 130 L410 40 L455 40 L455 115 L540 115 L540 75 L610 75 L610 125 L690 125 L690 60 L750 60 L750 130 L840 130 L840 48 L890 48 L890 110 L950 110 L950 85 L1000 85 L1000 180 Z"
-              fill={stage.isExtreme ? '#1E1B4B' : '#64748B'}
+              fill={stage.isExtreme || isSubStory ? '#1E1B4B' : '#64748B'}
             />
           </svg>
         }
@@ -573,14 +581,31 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
           <div className="mb-1 bg-white/95 border border-[#3E4856] rounded px-1.5 py-0.5 text-[10px] font-num font-bold text-[#0F172A] whitespace-nowrap">
             {hud.playerHp}/{playerCastleMaxHp}
           </div>
-          <svg width="68" height="86" viewBox="0 0 72 90" aria-label="渋にゃん城">
-            <rect x="10" y="28" width="52" height="58" rx="4" fill="#F8FAFC" stroke="#3E4856" strokeWidth="3" />
-            <polygon points="8,30 36,6 64,30" fill="#F8C973" stroke="#3E4856" strokeWidth="3" strokeLinejoin="round" />
-            <circle cx="36" cy="48" r="10" fill="#FFFFFF" stroke="#3E4856" strokeWidth="2.5" />
-            <rect x="29" y="45" width="6" height="4" fill="#1E293B" />
-            <rect x="37" y="45" width="6" height="4" fill="#1E293B" />
-            <rect x="28" y="64" width="16" height="22" rx="2" fill="#475569" stroke="#3E4856" strokeWidth="2" />
-          </svg>
+          {isSubStory ? (
+            <svg width="68" height="86" viewBox="0 0 72 90" aria-label="敵軍団の城">
+              <rect x="10" y="26" width="52" height="60" rx="4" fill="#312E81" stroke="#1E293B" strokeWidth="3" />
+              <polygon
+                points="10,26 20,10 30,26 42,10 52,26 62,10 62,26"
+                fill="#EF4444"
+                stroke="#1E293B"
+                strokeWidth="2.5"
+                strokeLinejoin="round"
+              />
+              <circle cx="36" cy="46" r="9" fill="#1E1B4B" stroke="#F43F5E" strokeWidth="2.2" />
+              <circle cx="33" cy="45" r="2" fill="#FDE047" />
+              <circle cx="39" cy="45" r="2" fill="#FDE047" />
+              <rect x="26" y="60" width="20" height="26" rx="3" fill="#0F172A" />
+            </svg>
+          ) : (
+            <svg width="68" height="86" viewBox="0 0 72 90" aria-label="渋にゃん城">
+              <rect x="10" y="28" width="52" height="58" rx="4" fill="#F8FAFC" stroke="#3E4856" strokeWidth="3" />
+              <polygon points="8,30 36,6 64,30" fill="#F8C973" stroke="#3E4856" strokeWidth="3" strokeLinejoin="round" />
+              <circle cx="36" cy="48" r="10" fill="#FFFFFF" stroke="#3E4856" strokeWidth="2.5" />
+              <rect x="29" y="45" width="6" height="4" fill="#1E293B" />
+              <rect x="37" y="45" width="6" height="4" fill="#1E293B" />
+              <rect x="28" y="64" width="16" height="22" rx="2" fill="#475569" stroke="#3E4856" strokeWidth="2" />
+            </svg>
+          )}
         </div>
 
         {/* Right Enemy Castle */}
@@ -591,26 +616,37 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
           <div className="mb-1 bg-white/95 border border-[#3E4856] rounded px-1.5 py-0.5 text-[10px] font-num font-bold text-[#DC2626] whitespace-nowrap">
             {hud.enemyHp}/{stage.castleHp}
           </div>
-          <svg width="68" height="86" viewBox="0 0 72 90" aria-label="敵の城">
-            <rect
-              x="10"
-              y="26"
-              width="52"
-              height="60"
-              rx="4"
-              fill={stage.isExtreme ? '#1E1B4B' : stage.isZombieOutbreak ? '#5B21B6' : '#475569'}
-              stroke="#1E293B"
-              strokeWidth="3"
-            />
-            <polygon
-              points="10,26 20,10 30,26 42,10 52,26 62,10 62,26"
-              fill={stage.isExtreme ? '#DC2626' : stage.isZombieOutbreak ? '#7C3AED' : '#EF4444'}
-              stroke="#1E293B"
-              strokeWidth="2.5"
-              strokeLinejoin="round"
-            />
-            <rect x="26" y="58" width="20" height="28" rx="3" fill="#0F172A" />
-          </svg>
+          {isSubStory ? (
+            <svg width="68" height="86" viewBox="0 0 72 90" aria-label="渋にゃん防衛城">
+              <rect x="10" y="28" width="52" height="58" rx="4" fill="#F8FAFC" stroke="#3E4856" strokeWidth="3" />
+              <polygon points="8,30 36,6 64,30" fill="#F8C973" stroke="#3E4856" strokeWidth="3" strokeLinejoin="round" />
+              <circle cx="36" cy="48" r="10" fill="#FFFFFF" stroke="#3E4856" strokeWidth="2.5" />
+              <rect x="29" y="45" width="6" height="4" fill="#1E293B" />
+              <rect x="37" y="45" width="6" height="4" fill="#1E293B" />
+              <rect x="28" y="64" width="16" height="22" rx="2" fill="#475569" stroke="#3E4856" strokeWidth="2" />
+            </svg>
+          ) : (
+            <svg width="68" height="86" viewBox="0 0 72 90" aria-label="敵の城">
+              <rect
+                x="10"
+                y="26"
+                width="52"
+                height="60"
+                rx="4"
+                fill={stage.isExtreme ? '#1E1B4B' : stage.isZombieOutbreak ? '#5B21B6' : '#475569'}
+                stroke="#1E293B"
+                strokeWidth="3"
+              />
+              <polygon
+                points="10,26 20,10 30,26 42,10 52,26 62,10 62,26"
+                fill={stage.isExtreme ? '#DC2626' : stage.isZombieOutbreak ? '#7C3AED' : '#EF4444'}
+                stroke="#1E293B"
+                strokeWidth="2.5"
+                strokeLinejoin="round"
+              />
+              <rect x="26" y="58" width="20" height="28" rx="3" fill="#0F172A" />
+            </svg>
+          )}
         </div>
 
         {/* Cannon Laser Beam */}
